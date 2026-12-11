@@ -7,3 +7,16 @@ from core import data
 def _cache_in_tmp(tmp_path, monkeypatch):
     """テストは本物の cache/ を読み書きしない（前のテストの結果を読んでしまう）。"""
     monkeypatch.setattr(data, "CACHE_DIR", tmp_path / "cache")
+
+
+@pytest.fixture(autouse=True)
+def _fresh_translate_state(monkeypatch):
+    """翻訳の止め時計をテストごとに戻す。本物の Claude を呼ばないよう、既定で失敗させておく。"""
+    from core import translate
+
+    monkeypatch.setattr(translate, "_paused_until", 0.0)
+
+    def no_network(titles):
+        raise AssertionError("テストから Claude を呼ばない")
+
+    monkeypatch.setattr(translate, "_call", no_network)

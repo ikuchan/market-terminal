@@ -4,10 +4,12 @@ version = "0.1.0"
 description = "自分用のマーケット端末（黒地・琥珀色）"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "anthropic>=2.20.0",
     "fastapi>=0.167.0",
     "openbb>=5.0.0",
     "openbb-equity>=2.0.0",
     "openbb-yfinance>=2.1.0",
+    "python-dotenv>=1.2.4",
     "uvicorn>=0.56.0",
     "vectorbt>=1.2.2",
 ]

@@ -9,6 +9,7 @@ import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+from dotenv import load_dotenv
 from fastapi import FastAPI, Query
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -20,7 +21,9 @@ from core.wei import wei
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(name)s:%(lineno)d - %(message)s")
 
-WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+ROOT = Path(__file__).resolve().parent.parent
+WEB_DIR = ROOT / "web"
+load_dotenv(ROOT / ".env")  # 秘密（ANTHROPIC_API_KEY・FRED_API_KEY）。無ければ何もしない
 
 HELP = "使えるコマンド: <銘柄> GP（チャート）、<銘柄> N（ニュース）、WEI（世界の主要指数）"
 

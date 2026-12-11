@@ -4,6 +4,7 @@ from __future__ import annotations
 import pandas as pd
 
 from .data import NoData, cached, normalize_symbol
+from .translate import to_japanese
 
 LIMIT = 30  # 見せる本数の上限
 
@@ -31,4 +32,9 @@ def news(symbol: str) -> dict:
                       "source": str(r.get("source") or "")})
     if not items:
         raise NoData(f"{s} のニュースがありません")
-    return {"symbol": s, "items": items[:LIMIT]}
+    items = items[:LIMIT]
+    ja = to_japanese([i["title"] for i in items])
+    for i in items:
+        if i["title"] in ja:
+            i["title_ja"] = ja[i["title"]]
+    return {"symbol": s, "items": items}
