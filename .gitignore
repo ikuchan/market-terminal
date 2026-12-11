@@ -1,0 +1,21 @@
+# 秘密（API キー）
+.env
+.env.*
+!.env.example
+# 自分の銘柄・保有（公開しない）
+watchlist*.json
+portfolio*
+config.local.*
+# 取ってきたデータ・キャッシュ（Yahoo 等の規約上も載せない）
+data/
+cache/
+*.parquet
+*.duckdb
+*.sqlite
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# Claude Code のローカル設定
+.claude/settings.local.json

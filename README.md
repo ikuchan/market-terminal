@@ -1,0 +1,9 @@
+# market-terminal
+
+黒地に琥珀色の文字で動く、自分用のマーケット端末。スマホのブラウザから使う。
+`NVDA GP` のようなコマンドで、日足のローソク足と50日・200日の移動平均線を出す。バックテストも付ける。
+
+- データは無料の公開ソース（Yahoo Finance・FRED・SEC EDGAR・各国の中央銀行）を [OpenBB](https://github.com/OpenBB-finance/OpenBB) 経由で取る。Yahoo の株価は15〜20分遅れ
+- 投資の助言ではない。表示とバックテストの道具
+
+設計は [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
