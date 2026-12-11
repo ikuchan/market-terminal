@@ -82,3 +82,28 @@ def test_cmd_dispatch(client, q, want):
 def test_cmd_unknown(client):
     r = client.get("/api/cmd", params={"q": "NVDA XYZ"})
     assert r.status_code == 400 and "知らないコマンド" in r.json()["error"]
+
+
+@pytest.mark.parametrize(
+    "q, want",
+    [
+        ("NVDA BT", {"type": "bt", "data": {"kind": "bt", "s": "NVDA", "rule": []}}),
+        ("7203.t bt sma 20 100", {"type": "bt", "data": {"kind": "bt", "s": "7203.t", "rule": ["sma", "20", "100"]}}),
+    ],
+)
+def test_cmd_bt_dispatch(client, monkeypatch, q, want):
+    from api import main
+
+    monkeypatch.setattr(main, "backtest", lambda s, rule: {"kind": "bt", "s": s, "rule": rule})
+    r = client.get("/api/cmd", params={"q": q})
+    assert r.status_code == 200 and r.json() == want
+
+
+def test_cmd_bt_bad_rule_is_400(client):
+    r = client.get("/api/cmd", params={"q": "NVDA BT SMA 200 50"})
+    assert r.status_code == 400 and "SMA" in r.json()["error"]
+
+
+@pytest.mark.parametrize("q", ["NVDA GP X", "WEI X", "GP", ""])
+def test_cmd_extra_or_missing_words_are_unknown(client, q):
+    assert client.get("/api/cmd", params={"q": q}).status_code in (400, 422)

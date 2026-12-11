@@ -13,6 +13,6 @@
 uv sync
 .venv/bin/uvicorn api.main:app --host 127.0.0.1 --port 8000
 ```
-ブラウザで http://127.0.0.1:8000/ を開き、上の欄に `NVDA GP`（チャート）、`NVDA N`（ニュース）、`WEI`（世界の主要指数）と打つ（`/` で欄に移る、↑↓で履歴）。`?q=7203.T%20GP` を付けて開くとそのまま出る。
+ブラウザで http://127.0.0.1:8000/ を開き、上の欄に `NVDA GP`（チャート）、`NVDA N`（ニュース）、`NVDA BT SMA 50 200`（バックテスト）、`WEI`（世界の主要指数）と打つ（`/` で欄に移る、↑↓で履歴）。`?q=7203.T%20GP` を付けて開くとそのまま出る。
 
 チャートは [TradingView Lightweight Charts](https://github.com/tradingview/lightweight-charts) 5.4.0（Apache-2.0、`web/vendor/` に同梱）。

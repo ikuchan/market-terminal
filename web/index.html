@@ -36,12 +36,15 @@
   #sym { font-size: 18px; font-weight: bold; }
   #last { font-size: 18px; }
   .up { color: var(--up); } .down { color: var(--down); }
-  #legend { display: flex; gap: 12px; font-size: 12px; color: var(--amber-dim); margin-left: auto; }
-  #legend i { display: inline-block; width: 14px; height: 2px; vertical-align: middle; margin-right: 4px; }
+  .legend { display: flex; gap: 12px; font-size: 12px; color: var(--amber-dim); margin-left: auto; }
+  .legend i { display: inline-block; width: 14px; height: 2px; vertical-align: middle; margin-right: 4px; }
 
   #msg { padding: 6px 10px; font-size: 13px; color: var(--amber-dim); white-space: pre-wrap; }
   #msg.err { color: var(--down); }
   #chart { flex: 1; min-height: 240px; position: relative; }
+  #btchart { flex: 0 0 42%; min-height: 200px; position: relative; border-bottom: 1px solid var(--line); }
+  #list td.seg { text-align: left; color: var(--amber); font-weight: bold; padding-top: 14px; }
+  #list td.seg .dim { font-weight: normal; margin-left: 8px; }
   #list { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
   #list table { width: 100%; border-collapse: collapse; font-size: 14px; }
   #list td, #list th { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
@@ -64,10 +67,12 @@
   </form>
   <div id="head">
     <span id="sym"></span><span id="last"></span><span id="chg"></span><span id="asof" style="color:var(--amber-dim);font-size:12px"></span>
-    <span id="legend" hidden><span><i style="background:var(--ma50)"></i>MA50</span><span><i style="background:var(--ma200)"></i>MA200</span></span>
+    <span id="legend" class="legend" hidden><span><i style="background:var(--ma50)"></i>MA50</span><span><i style="background:var(--ma200)"></i>MA200</span></span>
+    <span id="legend-bt" class="legend" hidden><span><i style="background:var(--amber)"></i>戦略</span><span><i style="background:var(--ma200)"></i>持ち続け</span></span>
   </div>
-  <div id="msg">コマンドを入力: &lt;銘柄&gt; GP（チャート）、&lt;銘柄&gt; N（ニュース）、WEI（世界の主要指数）</div>
+  <div id="msg">コマンドを入力: &lt;銘柄&gt; GP（チャート）、&lt;銘柄&gt; N（ニュース）、&lt;銘柄&gt; BT（バックテスト。例 NVDA BT SMA 50 200）、WEI（世界の主要指数）</div>
   <div id="chart"></div>
+  <div id="btchart" hidden></div>
   <div id="list" hidden></div>
 
 <script src="vendor/lightweight-charts-5.4.0.standalone.js"></script>
@@ -97,10 +102,25 @@
   const fmt = (x) => x.toLocaleString("en-US", { maximumFractionDigits: 2 });
 
   // 画面は一度に一つ：チャート（GP）か一覧（N・WEI）
+  // BT：資産の推移（初めを 1。対数目盛）
+  const btchart = LC.createChart($("btchart"), {
+    autoSize: true,
+    layout: { background: { color: "#000" }, textColor: css("--amber"), fontFamily: css("--mono") },
+    grid: { vertLines: { color: "#1a1200" }, horzLines: { color: "#1a1200" } },
+    rightPriceScale: { borderColor: "#3a2800", mode: LC.PriceScaleMode.Logarithmic },
+    timeScale: { borderColor: "#3a2800", minBarSpacing: 0.05 }, // 10 年（約 2500 本）をスマホの幅にも収める
+    crosshair: { vertLine: { color: "#8a6000" }, horzLine: { color: "#8a6000" } },
+  });
+  const btHold = btchart.addSeries(LC.LineSeries, { lineWidth: 1, color: css("--ma200"), priceLineVisible: false });
+  const btStrat = btchart.addSeries(LC.LineSeries, { lineWidth: 2, color: css("--amber"), priceLineVisible: false });
+  const btMarks = LC.createSeriesMarkers(btStrat, []);
+
   function view(kind, title, asof = "") {
     $("chart").hidden = kind !== "chart";
-    $("list").hidden = kind !== "list";
+    $("btchart").hidden = kind !== "bt";
+    $("list").hidden = kind !== "list" && kind !== "bt";
     $("legend").hidden = kind !== "chart";
+    $("legend-bt").hidden = kind !== "bt";
     $("sym").textContent = title;
     for (const id of ["last", "chg"]) $(id).textContent = "";
     $("asof").textContent = asof;
@@ -142,6 +162,32 @@
     msg(d.items.some((it) => it.title_ja) ? "" : "翻訳なし（Claude の認証が無いか、失敗した）");
   }
 
+  function showBT(d) {
+    view("bt", `${d.symbol} BT ${d.rule}`, `${d.start}〜${d.end}（${d.years}年）`);
+    btStrat.setData(d.equity.strategy);
+    btHold.setData(d.equity.buy_hold);
+    btMarks.setMarkers([{ time: d.split, position: "aboveBar", color: css("--ma50"), shape: "arrowDown", text: "サンプル外" }]);
+    // 隠れていた枠が大きさを持ってから収める（先に呼ぶと、隠れていたときの幅で計算される）
+    requestAnimationFrame(() => requestAnimationFrame(() => btchart.timeScale().fitContent()));
+    const t = el("table"), head = t.insertRow();
+    for (const h of ["", "戦略", "持ち続け"]) head.append(el("th", "", h));
+    const pct = (x) => signed(x, 1) + "%";
+    const lines = [["損益", (m) => pct(m.total_pct)], ["年率", (m) => pct(m.cagr_pct)], ["最大の下落", (m) => pct(m.max_dd_pct)],
+                   ["売買の回数", (m) => String(m.trades)], ["持っていた割合", (m) => m.exposure_pct.toFixed(0) + "%"]];
+    for (const r of d.rows) {  // サンプル外が先に来る
+      const seg = el("td", "seg", r.segment);
+      seg.colSpan = 3;
+      seg.append(el("span", "dim", `${r.start}〜${r.end}`));
+      t.insertRow().append(seg);
+      for (const [label, f] of lines) {
+        const tr = t.insertRow();
+        tr.append(el("td", "dim", label), el("td", "", f(r.strategy)), el("td", "", f(r.buy_hold)));
+      }
+    }
+    $("list").append(t);
+    msg(`片道 ${d.fee_pct}%（手数料＋スリッページ）・シグナルの次の足の始値で約定・配当込みの値・最後の30%がサンプル外`);
+  }
+
   function showGP(d) {
     view("chart", d.symbol, d.as_of);
     candles.setData(d.candles);
@@ -170,7 +216,7 @@
       const r = await fetch(`api/cmd?q=${encodeURIComponent(q)}`);
       const body = await r.json().catch(() => ({ error: `サーバーの応答が読めません (${r.status})` }));
       if (!r.ok || body.error) throw new Error(body.error || `エラー ${r.status}`);
-      ({ gp: showGP, n: showN, wei: showWEI })[body.type](body.data);
+      ({ gp: showGP, n: showN, wei: showWEI, bt: showBT })[body.type](body.data);
       localStorage.setItem("lastCmd", q);
     } catch (e) {
       msg(e.message === "Failed to fetch" ? "サーバーにつながりません" : e.message, true);

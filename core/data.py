@@ -55,15 +55,20 @@ def cached[T](name: str, fetch: Callable[[], T]) -> T:
     return value
 
 
-def daily(symbol: str, start: str = "2015-01-01") -> pd.DataFrame:
-    """日足（open/high/low/close/volume、index は日付）。15分はキャッシュを使う。"""
+def daily(symbol: str, start: str = "2015-01-01", adjusted: bool = False) -> pd.DataFrame:
+    """日足（open/high/low/close/volume、index は日付）。15分はキャッシュを使う。
+
+    adjusted=False は株式分割だけを調整した値（画面に出す値）。True は配当も調整した値（バックテスト用。
+    配当で値が下がる日を、持ち続けたときの損に数えないため）。
+    """
     s = normalize_symbol(symbol)
+    adjustment = "splits_and_dividends" if adjusted else "splits_only"
 
     def fetch() -> pd.DataFrame:
         from openbb import obb  # 読み込みが重いので使うときに
 
         try:
-            df = obb.equity.price.historical(s, provider="yfinance", start_date=start).to_df()
+            df = obb.equity.price.historical(s, provider="yfinance", start_date=start, adjustment=adjustment).to_df()
         except Exception as e:  # OpenBB は「データなし」も例外で返す
             raise NoData(f"{s} のデータが取れません") from e
         if df.empty:
@@ -74,4 +79,4 @@ def daily(symbol: str, start: str = "2015-01-01") -> pd.DataFrame:
             raise NoData(f"{s} のデータが足りません")
         return df
 
-    return cached(f"daily_{s}", fetch)
+    return cached(f"daily_{'adj_' if adjusted else ''}{s}_{start}", fetch)

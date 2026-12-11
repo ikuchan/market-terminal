@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from fastapi import FastAPI, Query
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from core.bt import BadRule, backtest
 from core.data import BadSymbol, NoData
 from core.gp import gp
 from core.news import news
@@ -25,13 +27,16 @@ ROOT = Path(__file__).resolve().parent.parent
 WEB_DIR = ROOT / "web"
 load_dotenv(ROOT / ".env")  # 秘密（ANTHROPIC_API_KEY・FRED_API_KEY）。無ければ何もしない
 
-HELP = "使えるコマンド: <銘柄> GP（チャート）、<銘柄> N（ニュース）、WEI（世界の主要指数）"
+HELP = "使えるコマンド: <銘柄> GP（チャート）、<銘柄> N（ニュース）、<銘柄> BT [SMA 短 長]（バックテスト）、WEI（世界の主要指数）"
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     from openbb import obb  # noqa: F401  読み込みが重いので起動時に済ませる
 
+    from core.bt import warm_up
+
+    threading.Thread(target=warm_up, name="bt-warm-up", daemon=True).start()  # 待ち受けは止めずに裏で
     yield
 
 
@@ -46,15 +51,17 @@ def _error(status: int, msg: str) -> JSONResponse:
 def cmd(q: str = Query(..., max_length=100)):
     """例: q="NVDA GP"。同期関数なので取得中も他の要求は止まらない（スレッドで動く）。"""
     parts = q.split()
-    verb = parts[-1].upper() if parts else ""
+    verb = parts[1].upper() if len(parts) >= 2 else (parts[0].upper() if parts else "")
     try:
-        if len(parts) == 1 and verb == "WEI":
+        if parts and len(parts) == 1 and verb == "WEI":
             return {"type": "wei", "data": wei()}
         if len(parts) == 2 and verb == "GP":
             return {"type": "gp", "data": gp(parts[0])}
         if len(parts) == 2 and verb == "N":
             return {"type": "n", "data": news(parts[0])}
-    except BadSymbol as e:
+        if len(parts) >= 2 and verb == "BT":
+            return {"type": "bt", "data": backtest(parts[0], parts[2:])}
+    except (BadSymbol, BadRule) as e:
         return _error(400, str(e))
     except NoData as e:
         return _error(404, str(e))
