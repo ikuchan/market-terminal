@@ -44,6 +44,7 @@
 ## 環境
 - この PC の Python は 3.14。OpenBB・vectorbt の対応を見て、uv で 3.12 の venv（`.venv/`）を作る
 - システムの Python には入れない
+- OpenBB 5.0 は株式（`obb.equity`）と Yahoo が既定に入っていない。`openbb-equity` と `openbb-yfinance` を別に入れる（2026-12-11。依存は `pyproject.toml` と `uv.lock`、`uv sync` で再現）
 
 ## 公開リポジトリとして守ること
 - API キーは `.env`（git の外）。`.env.example` だけ載せる
