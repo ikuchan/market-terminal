@@ -173,7 +173,7 @@
     for (const h of ["", "戦略", "持ち続け"]) head.append(el("th", "", h));
     const pct = (x) => signed(x, 1) + "%";
     const lines = [["損益", (m) => pct(m.total_pct)], ["年率", (m) => pct(m.cagr_pct)], ["最大の下落", (m) => pct(m.max_dd_pct)],
-                   ["売買の回数", (m) => String(m.trades)], ["持っていた割合", (m) => m.exposure_pct.toFixed(0) + "%"]];
+                   ["買った回数", (m) => String(m.trades)], ["持っていた割合", (m) => m.exposure_pct.toFixed(0) + "%"]];
     for (const r of d.rows) {  // サンプル外が先に来る
       const seg = el("td", "seg", r.segment);
       seg.colSpan = 3;
