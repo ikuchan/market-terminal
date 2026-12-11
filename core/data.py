@@ -47,6 +47,8 @@ def daily(symbol: str, start: str = "2015-01-01") -> pd.DataFrame:
     if df.empty:
         raise NoData(f"{s} のデータがありません")
     df.index = pd.to_datetime(df.index)
-    df = df[["open", "high", "low", "close", "volume"]].sort_index()
+    df = df[["open", "high", "low", "close", "volume"]].dropna(subset=["open", "high", "low", "close"]).sort_index()
+    if len(df) < 2:
+        raise NoData(f"{s} のデータが足りません")
     df.to_pickle(path)
     return df
