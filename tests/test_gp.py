@@ -39,3 +39,14 @@ def test_gp_moving_averages(monkeypatch):
     assert d["last"] == 250 and d["change"] == 1
     assert d["change_pct"] == round((250 / 249 - 1) * 100, 2)
     assert not any(math.isnan(p["value"]) for p in d["ma50"] + d["ma200"])
+
+
+def test_cache_refetches_when_unreadable():
+    from core import data
+
+    calls = []
+    assert data.cached("x", lambda: calls.append(1) or "first") == "first"
+    assert data.cached("x", lambda: calls.append(1) or "second") == "first"  # 新しいうちはキャッシュ
+    (data.CACHE_DIR / "x.pkl").write_bytes(b"broken")
+    assert data.cached("x", lambda: calls.append(1) or "third") == "third"  # 壊れていたら取り直す
+    assert len(calls) == 2 and not list(data.CACHE_DIR.glob("*.tmp"))

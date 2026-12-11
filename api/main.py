@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -14,10 +15,14 @@ from fastapi.staticfiles import StaticFiles
 
 from core.data import BadSymbol, NoData
 from core.gp import gp
+from core.news import news
+from core.wei import wei
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(name)s:%(lineno)d - %(message)s")
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
-HELP = "使えるコマンド: <銘柄> GP（例 NVDA GP、7203.T GP）"
+HELP = "使えるコマンド: <銘柄> GP（チャート）、<銘柄> N（ニュース）、WEI（世界の主要指数）"
 
 
 @asynccontextmanager
@@ -38,13 +43,18 @@ def _error(status: int, msg: str) -> JSONResponse:
 def cmd(q: str = Query(..., max_length=100)):
     """例: q="NVDA GP"。同期関数なので取得中も他の要求は止まらない（スレッドで動く）。"""
     parts = q.split()
-    if len(parts) == 2 and parts[1].upper() == "GP":
-        try:
+    verb = parts[-1].upper() if parts else ""
+    try:
+        if len(parts) == 1 and verb == "WEI":
+            return {"type": "wei", "data": wei()}
+        if len(parts) == 2 and verb == "GP":
             return {"type": "gp", "data": gp(parts[0])}
-        except BadSymbol as e:
-            return _error(400, str(e))
-        except NoData as e:
-            return _error(404, str(e))
+        if len(parts) == 2 and verb == "N":
+            return {"type": "n", "data": news(parts[0])}
+    except BadSymbol as e:
+        return _error(400, str(e))
+    except NoData as e:
+        return _error(404, str(e))
     return _error(400, f"知らないコマンドです: {q.strip()!r}。{HELP}")
 
 

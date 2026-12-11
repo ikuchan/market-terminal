@@ -18,6 +18,7 @@
     --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Noto Sans Mono CJK JP", monospace;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; } /* display を書いた要素（#legend など）でも hidden で隠れるように */
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--amber); font-family: var(--mono); }
   body { display: flex; flex-direction: column; height: 100dvh; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 
@@ -41,6 +42,17 @@
   #msg { padding: 6px 10px; font-size: 13px; color: var(--amber-dim); white-space: pre-wrap; }
   #msg.err { color: var(--down); }
   #chart { flex: 1; min-height: 240px; position: relative; }
+  #list { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  #list table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  #list td, #list th { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+  #list th { color: var(--amber-dim); font-weight: normal; font-size: 12px; position: sticky; top: 0; background: #000; }
+  #list td:first-child, #list th:first-child { text-align: left; }
+  #list tr.go { cursor: pointer; }
+  #list tr.go:hover, #list a:hover { background: #1a1200; }
+  #list .dim { color: var(--amber-dim); font-size: 12px; }
+  #list a { display: block; padding: 10px; border-bottom: 1px solid var(--line); color: var(--amber); text-decoration: none; }
+  #list a .t { display: block; font-size: 15px; line-height: 1.4; white-space: normal; }
+  @media (max-width: 520px) { #list .wide { display: none; } }
 </style>
 </head>
 <body>
@@ -53,8 +65,9 @@
     <span id="sym"></span><span id="last"></span><span id="chg"></span><span id="asof" style="color:var(--amber-dim);font-size:12px"></span>
     <span id="legend" hidden><span><i style="background:var(--ma50)"></i>MA50</span><span><i style="background:var(--ma200)"></i>MA200</span></span>
   </div>
-  <div id="msg">コマンドを入力: &lt;銘柄&gt; GP（例 NVDA GP、7203.T GP）</div>
+  <div id="msg">コマンドを入力: &lt;銘柄&gt; GP（チャート）、&lt;銘柄&gt; N（ニュース）、WEI（世界の主要指数）</div>
   <div id="chart"></div>
+  <div id="list" hidden></div>
 
 <script src="vendor/lightweight-charts-5.4.0.standalone.js"></script>
 <script>
@@ -82,20 +95,63 @@
   const msg = (text, err = false) => { $("msg").textContent = text; $("msg").className = err ? "err" : ""; $("msg").hidden = !text; };
   const fmt = (x) => x.toLocaleString("en-US", { maximumFractionDigits: 2 });
 
+  // 画面は一度に一つ：チャート（GP）か一覧（N・WEI）
+  function view(kind, title, asof = "") {
+    $("chart").hidden = kind !== "chart";
+    $("list").hidden = kind !== "list";
+    $("legend").hidden = kind !== "chart";
+    $("sym").textContent = title;
+    for (const id of ["last", "chg"]) $(id).textContent = "";
+    $("asof").textContent = asof;
+    $("list").replaceChildren();
+    $("list").scrollTop = 0;
+  }
+  // 外から来た文字は textContent で入れる（innerHTML に入れない）
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const signed = (x, digits) => (x >= 0 ? "+" : "") + x.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+
+  function showWEI(d) {
+    view("list", "WEI 世界の主要指数");
+    const t = el("table"), head = t.insertRow();
+    for (const [h, cls] of [["指数", ""], ["地域", "wide"], ["値", ""], ["前日比", "wide"], ["%", ""], ["日付", ""]]) head.append(el("th", cls, h));
+    for (const r of d.rows) {
+      const tr = t.insertRow();
+      tr.className = "go";
+      tr.title = `${r.symbol} GP`;
+      tr.addEventListener("click", () => run(`${r.symbol} GP`));
+      tr.append(el("td", "", r.name), el("td", "wide dim", r.region));
+      if (r.error) { tr.append(el("td", "down", "取得できず"), el("td", "wide"), el("td"), el("td")); continue; }
+      const c = r.change >= 0 ? "up" : "down";
+      tr.append(el("td", "", fmt(r.last)), el("td", `wide ${c}`, signed(r.change, 2)), el("td", c, signed(r.change_pct, 2) + "%"), el("td", "dim", r.as_of.slice(5).replace("-", "/"))); // 行ごとに日付が違うことがある（取引所の休みや Yahoo の遅れ）
+    }
+    $("list").append(t);
+    msg("行を押すとチャート（GP）");
+  }
+
+  function showN(d) {
+    view("list", `${d.symbol} ニュース`);
+    for (const it of d.items) {
+      const a = el("a");
+      a.href = it.url; a.target = "_blank"; a.rel = "noopener noreferrer";
+      const when = new Date(it.time).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+      a.append(el("span", "dim", `${when}  ${it.source}`), el("span", "t", it.title));
+      $("list").append(a);
+    }
+    msg("");
+  }
+
   function showGP(d) {
+    view("chart", d.symbol, d.as_of);
     candles.setData(d.candles);
     ma50.setData(d.ma50);
     ma200.setData(d.ma200);
     const n = d.candles.length;
     const bars = Math.min(260, Math.round($("chart").clientWidth / 3)); // PC は約1年、スマホは約半年
     chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - bars), to: n + 3 });
-    $("sym").textContent = d.symbol;
     $("last").textContent = fmt(d.last);
     const sign = d.change >= 0 ? "+" : "";
     $("chg").textContent = `${sign}${fmt(d.change)} (${sign}${d.change_pct.toFixed(2)}%)`;
     $("chg").className = d.change >= 0 ? "up" : "down";
-    $("asof").textContent = d.as_of;
-    $("legend").hidden = false;
     msg("");
   }
 
@@ -112,7 +168,7 @@
       const r = await fetch(`api/cmd?q=${encodeURIComponent(q)}`);
       const body = await r.json().catch(() => ({ error: `サーバーの応答が読めません (${r.status})` }));
       if (!r.ok || body.error) throw new Error(body.error || `エラー ${r.status}`);
-      if (body.type === "gp") showGP(body.data);
+      ({ gp: showGP, n: showN, wei: showWEI })[body.type](body.data);
       localStorage.setItem("lastCmd", q);
     } catch (e) {
       msg(e.message === "Failed to fetch" ? "サーバーにつながりません" : e.message, true);
