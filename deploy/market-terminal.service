@@ -1,0 +1,18 @@
+# market-terminal を常時起動する（systemd --user）。待ち受けは 127.0.0.1 だけ。
+#   cp deploy/market-terminal.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now market-terminal
+# ログ: journalctl --user -u market-terminal -f
+# 再起動のあとログインしなくても動くのは linger のおかげ（loginctl show-user $USER -p Linger が yes）
+[Unit]
+Description=market-terminal（127.0.0.1:8000）
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/Desktop/market-terminal
+ExecStart=%h/Desktop/market-terminal/.venv/bin/uvicorn api.main:app --host 127.0.0.1 --port 8000
+Environment=PYTHONUNBUFFERED=1
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

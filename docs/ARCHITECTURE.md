@@ -67,5 +67,5 @@
 3. api＋web：PC のブラウザ（127.0.0.1）で `NVDA GP` が出る
 4. N・WEI
 5. BT（上の決まりどおり）
-6. systemd --user で常時起動
+6. systemd --user で常時起動（`deploy/market-terminal.service`。落ちたら 5 秒後に立て直す。linger は有効で、再起動のあとログインしなくても動く）
 7. Tailscale（本人がインストールとログイン）→ `tailscale serve` → スマホで開く → PWA
