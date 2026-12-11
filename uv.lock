@@ -1410,6 +1410,12 @@ dependencies = [
     { name = "vectorbt" },
 ]
 
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+    { name = "ruff" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.167.0" },
@@ -1418,6 +1424,12 @@ requires-dist = [
     { name = "openbb-yfinance", specifier = ">=2.1.0" },
     { name = "uvicorn", specifier = ">=0.56.0" },
     { name = "vectorbt", specifier = ">=1.2.2" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "pytest", specifier = ">=9.2.0" },
+    { name = "ruff", specifier = ">=0.17.7" },
 ]
 
 [[package]]
