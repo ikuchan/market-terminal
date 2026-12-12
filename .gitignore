@@ -19,3 +19,12 @@ __pycache__/
 .pytest_cache/
 # Claude Code のローカル設定
 .claude/settings.local.json
+# Android（ウィジェットのアプリ）。local.properties にサーバーのアドレスを書くので載せない
+local.properties
+.gradle/
+.kotlin/
+build/
+*.apk
+*.aab
+*.keystore
+*.jks

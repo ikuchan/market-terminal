@@ -1,0 +1,26 @@
+package mkt.widget
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class ShownTest {
+    private val good = Shown(indices = "S&P 500  7,066.17  +0.28%", news = "・見出し", updated = "12/12 12:42")
+
+    @Test fun 取れたら新しい中身を出す() {
+        assertEquals(good, next(prev = null, fetched = good))
+    }
+
+    @Test fun 取れなかったら前の中身を残し古いと印を付ける() {
+        assertEquals(good.copy(stale = true), next(prev = good, fetched = null))
+    }
+
+    @Test fun 一度も取れていなければ空で古い印() {
+        assertEquals(Shown("", "", "", stale = true), next(prev = null, fetched = null))
+    }
+
+    @Test fun 見出しの行に更新時刻と古い印を出す() {
+        assertEquals("MKT  12/12 12:42", header(good))
+        assertEquals("MKT  12/12 12:42  つながらず", header(good.copy(stale = true)))
+        assertEquals("MKT  つながらず", header(Shown("", "", "", stale = true)))
+    }
+}
