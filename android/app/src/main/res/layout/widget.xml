@@ -6,8 +6,10 @@
     <TextView android:id="@+id/header" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:textColor="#FFB000" android:textStyle="bold" android:textSize="13sp" android:fontFamily="monospace"
         android:paddingBottom="6dp" android:text="MKT  ↻" />
+    <!-- 数字は 8 行（見出し＋7）× 半角 45 文字。4 マスの幅に収まるよう 11sp -->
     <TextView android:id="@+id/indices" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:textColor="#FFB000" android:textSize="13sp" android:fontFamily="monospace" android:lineSpacingExtra="2dp" />
+        android:textColor="#FFB000" android:textSize="11sp" android:fontFamily="monospace" android:lineSpacingExtra="2dp"
+        android:maxLines="8" />
     <!-- 区切り線。素の View はウィジェットで使えない（「読み込めません」になる）ので ImageView で -->
     <ImageView android:layout_width="match_parent" android:layout_height="1dp" android:background="#8A6000"
         android:layout_marginTop="6dp" android:layout_marginBottom="6dp" />

@@ -67,12 +67,3 @@ def daily_jgb(tenor: int, start: str) -> pd.DataFrame:
         raise NoData(f"日本国債 {tenor} 年のデータが足りません")
     return pd.DataFrame({"open": y, "high": y, "low": y, "close": y, "volume": 0.0})
 
-
-def jgb10() -> dict:
-    """WEI の行と同じ形（last・change・change_pct・as_of）。"""
-    y = curve()[10].dropna()
-    if len(y) < 2:
-        raise NoData("日本の10年国債の利回りが取れない")
-    prev, last = float(y.iloc[-2]), float(y.iloc[-1])
-    return {"last": last, "change": round(last - prev, 4), "change_pct": round((last / prev - 1) * 100, 2),
-            "as_of": y.index[-1].strftime("%Y-%m-%d")}

@@ -6,45 +6,71 @@ import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
-from .data import NoData
-from .jgb import jgb10
+import pandas as pd
+
+from .data import NoData, daily
 from .news import top
-from .wei import WORKERS, _row
+from .wei import WORKERS
 
 logger = logging.getLogger(__name__)
 
-# （ウィジェットの名前、Yahoo の記号）。並べる順。JGB10 は Yahoo に無いので財務省から（core/jgb.py）
-WIDGET_ROWS = (("SP500", "^GSPC"), ("日経225", "^N225"), ("ドル円", "JPY=X"),
-               ("USGG10", "^TNX"), ("JPGG10", "JGB10"), ("SOL円", "SOL-JPY"))
-YIELDS = {"^TNX", "JGB10"}  # 利回り。% と bp（0.01%）で出す
+# （ウィジェットの名前、記号）。並べる順（2026-12-12 本人の指定）。JGB10 は Yahoo に無いので財務省から（core/jgb.py）
+WIDGET_ROWS = (("SP500", "^GSPC"), ("USGG10", "^TNX"), ("ANT", "ANT"), ("225", "^N225"),
+               ("ドル円", "JPY=X"), ("JPGG10", "JGB10"), ("SOLYEN", "SOL-JPY"))
+YIELDS = {"^TNX", "JGB10"}  # 利回り。値は %、比べた値は bp（0.01%）の差で出す
+# 比べる相手（見出し、どれだけ前の終値か）。None は一つ前の足（前日比）。その日が休みなら、その前の営業日の終値。
+# 見出しは半角（スマホの等幅の字では、全角が半角 2 文字分にならず列がずれる）
+PERIODS = (("1D", None), ("1M", pd.DateOffset(months=1)), ("3M", pd.DateOffset(months=3)), ("1Y", pd.DateOffset(years=1)))
 WIDGET_NEWS = 30  # 載せる見出しの数（ウィジェットの中でスクロールする）
-NAME_WIDTH, VALUE_WIDTH = 7, 9  # 等幅で数字の桁をそろえる幅（全角は 2 と数える）
+NAME_WIDTH, VALUE_WIDTH, CHANGE_WIDTH = 6, 9, 7  # 等幅で桁をそろえる幅（全角は 2 と数える）
 
 
 def _width(s: str) -> int:
     return sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in s)
 
 
-def _fetch(sym: str) -> dict:
-    try:
-        return jgb10() if sym == "JGB10" else _row("", "", sym)
-    except NoData as e:
-        return {"error": str(e)}
+def _rjust(s: str, w: int) -> str:
+    return " " * (w - _width(s)) + s
 
 
-def _line(name: str, sym: str, r: dict) -> str:
+def _ref(close: pd.Series, offset) -> float | None:
+    """比べる相手の終値。まだ無い期間（上場したばかりなど）は None。"""
+    if offset is None:
+        return float(close.iloc[-2]) if len(close) >= 2 else None
+    before = close[close.index <= close.index[-1] - offset]
+    return float(before.iloc[-1]) if len(before) else None
+
+
+def _change(last: float, ref: float | None, yields: bool) -> str:
+    if ref is None:
+        return "--"
+    if yields:
+        bp = (last - ref) * 100
+        return f"{bp:+.1f}bp" if abs(bp) < 10 else f"{bp:+.0f}bp"
+    return f"{(last / ref - 1) * 100:+.1f}%"
+
+
+def _line(name: str, sym: str) -> str:
     head = name + " " * (NAME_WIDTH - _width(name)) + "  "
-    if r.get("error"):
+    try:
+        close = daily(sym)["close"].dropna()
+    except NoData:
         return head + "取得できず"
-    if sym in YIELDS:
-        return head + f"{r['last']:.3f}%".rjust(VALUE_WIDTH) + f"  {r['change'] * 100:+.1f}bp"
-    return head + f"{r['last']:,.2f}".rjust(VALUE_WIDTH) + f"  {r['change_pct']:+.2f}%"
+    last = float(close.iloc[-1])
+    yields = sym in YIELDS
+    value = f"{last:.3f}%" if yields else f"{last:,.2f}"
+    changes = "".join(_rjust(_change(last, _ref(close, off), yields), CHANGE_WIDTH) for _, off in PERIODS)
+    return head + _rjust(value, VALUE_WIDTH) + changes
+
+
+def _header() -> str:
+    return " " * (NAME_WIDTH + 2) + _rjust("LAST", VALUE_WIDTH) + "".join(_rjust(h, CHANGE_WIDTH) for h, _ in PERIODS)
 
 
 def widget() -> dict:
     with ThreadPoolExecutor(max_workers=WORKERS) as ex:
-        rows = list(ex.map(_fetch, [s for _, s in WIDGET_ROWS]))
-    indices = "\n".join(_line(n, s, r) for (n, s), r in zip(WIDGET_ROWS, rows, strict=True))
+        lines = list(ex.map(lambda r: _line(*r), WIDGET_ROWS))
+    indices = "\n".join([_header(), *lines])
     try:
         items = top()["items"][:WIDGET_NEWS]
         news = "\n".join(f"・{i.get('title_ja') or i['title']}" for i in items)

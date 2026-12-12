@@ -2,46 +2,53 @@
 from fastapi.testclient import TestClient
 
 from core import widget
+from core.data import NoData
+
+
+def _closes(pairs):
+    import pandas as pd
+
+    return pd.DataFrame({"close": [v for _, v in pairs]}, index=pd.to_datetime([d for d, _ in pairs]))
+
+
+FULL = [("2025-12-10", 50.0), ("2026-09-11", 80.0), ("2026-11-10", 90.0), ("2026-12-10", 99.0), ("2026-12-11", 100.0)]
 
 
 def test_widget_lines(monkeypatch):
-    rows = {
-        "^GSPC": {"last": 6812.345, "change": 35.0, "change_pct": 0.5163},
-        "^N225": {"error": "取れない"},
-        "JPY=X": {"last": 151.234, "change": -0.5, "change_pct": -0.33},
-        "^TNX": {"last": 4.883, "change": -0.046, "change_pct": -0.93},
-        "SOL-JPY": {"last": 9365.8, "change": 14.5, "change_pct": 0.155},
+    frames = {
+        "^GSPC": _closes(FULL),
+        "^TNX": _closes([(d, v / 20) for d, v in FULL]),  # 利回り 2.5 → 5.0
+        "ANT": _closes([("2026-11-20", 90.0), ("2026-12-10", 99.0), ("2026-12-11", 100.0)]),  # 上場して 1 か月たっていない
+        "JPY=X": _closes(FULL),
+        "JGB10": _closes([(d, v / 40) for d, v in FULL]),
+        "SOL-JPY": _closes(FULL),
     }
+
+    def fake_daily(sym):
+        if sym == "^N225":
+            raise NoData("取れない")
+        return frames[sym]
+
     items = [{"title": f"T{i}", "title_ja": f"訳{i}", "url": "https://x", "time": "2026-12-12T00:00:00Z"} for i in range(30)]
     items[1].pop("title_ja")
-    monkeypatch.setattr(widget, "_row", lambda region, name, sym: rows[sym])
-    monkeypatch.setattr(widget, "jgb10", lambda: {"last": 2.681, "change": 0.031, "change_pct": 1.17})
+    monkeypatch.setattr(widget, "daily", fake_daily)
     monkeypatch.setattr(widget, "top", lambda: {"items": items})
     d = widget.widget()
+    # 名前 6 桁＋空き 2、値 9 桁、比べた値は 7 桁ずつ（全角は 2 桁と数える）
+    pct = "  +1.0%" + " +11.1%" + " +25.0%" + "+100.0%"  # 前日・1か月前・3か月前・1年前の終値（休みなら前の営業日）と比べる
     assert d["indices"].split("\n") == [
-        "SP500     6,812.35  +0.52%",
-        "日経225  取得できず",
-        "ドル円      151.23  -0.33%",
-        "USGG10      4.883%  -4.6bp",  # 利回りは % と bp（0.01%）で
-        "JPGG10      2.681%  +3.1bp",
-        "SOL円     9,365.80  +0.15%",
+        " " * 8 + "     LAST" + "     1D" + "     1M" + "     3M" + "     1Y",
+        "SP500   " + "   100.00" + pct,
+        "USGG10  " + "   5.000%" + " +5.0bp" + "  +50bp" + " +100bp" + " +250bp",  # 利回りは bp（0.01%）の差
+        "ANT     " + "   100.00" + "  +1.0%" + "     --" * 3,  # まだ無い期間は --
+        "225     取得できず",
+        "ドル円  " + "   100.00" + pct,
+        "JPGG10  " + "   2.500%" + " +2.5bp" + "  +25bp" + "  +50bp" + " +125bp",
+        "SOLYEN  " + "   100.00" + pct,
     ]
     news = d["news"].split("\n")
     assert len(news) == widget.WIDGET_NEWS and news[:3] == ["・訳0", "・T1", "・訳2"]  # 訳が無ければ原文
     assert d["updated"]
-
-
-def test_widget_jgb_failure(monkeypatch):
-    from core.data import NoData
-
-    def boom():
-        raise NoData("取れない")
-
-    monkeypatch.setattr(widget, "_row", lambda region, name, sym: {"last": 1.0, "change": 0.0, "change_pct": 0.0})
-    monkeypatch.setattr(widget, "jgb10", boom)
-    monkeypatch.setattr(widget, "top", lambda: {"items": []})
-    assert "JPGG10   取得できず" in widget.widget()["indices"]
-
 
 def test_widget_survives_news_failure(monkeypatch):
     from core.data import NoData
@@ -49,8 +56,7 @@ def test_widget_survives_news_failure(monkeypatch):
     def boom():
         raise NoData("取れない")
 
-    monkeypatch.setattr(widget, "_row", lambda region, name, sym: {"error": "x"})
-    monkeypatch.setattr(widget, "jgb10", lambda: {"error": "x"})
+    monkeypatch.setattr(widget, "daily", lambda sym: boom())
     monkeypatch.setattr(widget, "top", boom)
     assert widget.widget()["news"] == "ニュースを取得できず"
 

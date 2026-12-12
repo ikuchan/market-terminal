@@ -26,11 +26,6 @@ def test_curve_joins_history_and_this_month(monkeypatch):
     assert list(jgb.curve()[10]) == [0.326, 2.71, 2.65, 2.681]
 
 
-def test_jgb10_row(monkeypatch):
-    _offline(monkeypatch)
-    assert jgb.jgb10() == {"last": 2.681, "change": pytest.approx(0.031), "change_pct": pytest.approx(1.17, abs=0.01), "as_of": "2026-12-10"}
-
-
 def test_daily_jgb_is_flat_bars(monkeypatch):
     _offline(monkeypatch)
     monkeypatch.setattr(data, "cached", lambda name, f: f())
@@ -53,7 +48,7 @@ def test_network_error_is_nodata(monkeypatch):
     monkeypatch.setattr(jgb, "_get", down)
     monkeypatch.setattr(jgb, "cached", lambda name, f: f())
     with pytest.raises(NoData):
-        jgb.jgb10()
+        jgb.curve()
 
 
 @pytest.mark.parametrize("body", ["<html>メンテナンス中</html>", HEAD])
@@ -61,4 +56,4 @@ def test_bad_or_empty_csv_is_nodata(monkeypatch, body):
     monkeypatch.setattr(jgb, "_get", lambda url: body)
     monkeypatch.setattr(jgb, "cached", lambda name, f: f())
     with pytest.raises(NoData):
-        jgb.jgb10()
+        jgb.daily_jgb(10, "2015-01-01")  # 表が読めない・空なら、日足も無い
