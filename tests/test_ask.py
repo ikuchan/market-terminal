@@ -26,7 +26,8 @@ def offline(monkeypatch):
         if q == "Anthropic":
             return [ANT, {"symbol": "X1", "shortname": "投資信託", "quoteType": "MUTUALFUND"},  # 投信などは出さない
                     {"symbol": "ANT.TO", "shortname": "カナダ", "quoteType": "EQUITY"},  # 米国と東京のほかは出さない
-                    {"symbol": "ANT.F", "shortname": "ドイツ", "quoteType": "EQUITY"}]
+                    {"symbol": "ANT.F", "shortname": "ドイツ", "quoteType": "EQUITY"},
+                    {"symbol": "ANT39478-USD", "shortname": "株のトークン", "quoteType": "CRYPTOCURRENCY"}]  # 数字入りの暗号資産は株のトークンなので出さない
         return []
 
     def fake_daily(sym, *a, **k):

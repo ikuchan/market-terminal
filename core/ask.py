@@ -92,6 +92,8 @@ def _yahoo_rows(q: str) -> list[dict]:
             sym = normalize_symbol(x.get("symbol", ""))
         except BadSymbol:
             continue
+        if x.get("quoteType") == "CRYPTOCURRENCY" and any(c.isdigit() for c in sym.split("-")[0]):
+            continue  # 「HOOD39478-USD」のような株のトークン
         if x.get("quoteType") in YAHOO_TYPES and ("." not in sym or sym.endswith(".T")):  # 米国と東京だけ（海外の重複上場は出さない）
             name = x.get("shortname") or x.get("longname") or sym
             rows.append({"kind": "Yahoo の検索", "name": name, "symbol": sym, "reason": f"「{q}」で検索"})
