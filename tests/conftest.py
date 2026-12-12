@@ -20,3 +20,14 @@ def _fresh_translate_state(monkeypatch):
         raise AssertionError("テストから Claude を呼ばない")
 
     monkeypatch.setattr(translate, "_call", no_network)
+
+
+@pytest.fixture(autouse=True)
+def _no_real_haiku_search(monkeypatch):
+    """検索の Haiku も、テストから本物を呼ばない（既定で失敗させる）。"""
+    from core import ask
+
+    def no_network(q):
+        raise AssertionError("テストから Claude を呼ばない")
+
+    monkeypatch.setattr(ask, "_call", no_network)

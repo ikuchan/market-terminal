@@ -80,7 +80,7 @@ def test_cmd_dispatch(client, q, want):
 
 
 def test_cmd_unknown(client):
-    r = client.get("/api/cmd", params={"q": "NVDA XYZ"})
+    r = client.get("/api/cmd", params={"q": "WEI NVDA"})  # コマンドの語を含むものは Haiku に聞かず、知らないコマンドに
     assert r.status_code == 400 and "知らないコマンド" in r.json()["error"]
 
 

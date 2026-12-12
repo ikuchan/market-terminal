@@ -53,7 +53,8 @@ def test_dispatch():
     c = TestClient(main.app)
     r = c.get("/api/cmd", params={"q": "トヨタ"})
     assert r.status_code == 200 and r.json()["type"] == "search"
-    assert c.get("/api/cmd", params={"q": "ほげほげ"}).status_code == 400
+    r = c.get("/api/cmd", params={"q": "ほげほげ"})  # 一覧に無い → Haiku に聞く（テストでは失敗させてある）
+    assert r.status_code == 404 and "Haiku" in r.json()["error"]
 
 
 

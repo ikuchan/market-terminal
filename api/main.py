@@ -15,11 +15,12 @@ from fastapi import FastAPI, Query
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from core.ask import ask
 from core.bt import BadRule, backtest
 from core.data import BadSymbol, NoData
 from core.gp import gp
 from core.news import news, top
-from core.search import search
+from core.search import VERBS, search
 from core.wei import wei
 from core.widget import widget
 
@@ -72,7 +73,28 @@ def cmd(q: str = Query(..., max_length=100)):
     found = search(q)  # コマンドに当たらなければ、名前や記号で探す
     if found["results"]:
         return {"type": "search", "data": found}
+    if _askable(q):  # 一覧にも無ければ Haiku に聞く
+        try:
+            return {"type": "search", "data": ask(q)}
+        except NoData as e:
+            return _error(404, str(e))
     return _error(400, f"知らないコマンドで、名前でも見つかりません: {q.strip()!r}。{HELP}")
+
+
+SUGGEST_LIMIT = 8  # ドロップダウンに出す候補の数
+
+
+def _askable(q: str) -> bool:
+    """Haiku に聞く意味がある言葉か。空や、コマンドの語（GP・N・BT・WEI）を含むもの（打ち間違えたコマンド）は聞かない。"""
+    words = q.upper().split()
+    return bool(words) and not VERBS & set(words)
+
+
+@app.get("/api/suggest")
+def suggest(q: str = Query("", max_length=100)):
+    """打っている途中の候補（一覧だけ。外には聞かない）。一覧に無ければ ask=True（Enter で Haiku に聞ける）。"""
+    results = search(q)["results"][:SUGGEST_LIMIT]
+    return {"results": results, "ask": not results and _askable(q)}
 
 
 @app.get("/api/widget")
