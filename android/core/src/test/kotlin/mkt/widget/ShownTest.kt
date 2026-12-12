@@ -23,4 +23,13 @@ class ShownTest {
         assertEquals("MKT  12/12 12:42  つながらず", header(good.copy(stale = true)))
         assertEquals("MKT  つながらず", header(Shown("", "", "", stale = true)))
     }
+
+    @Test fun 見出しを一行ずつに分ける() {
+        assertEquals(listOf("・a", "・b"), newsLines(good.copy(news = "・a\n\n・b\n"), error = null))
+    }
+
+    @Test fun 見出しが無ければ理由か読み込み中を一行で() {
+        assertEquals(listOf("取得できず（時間切れ）"), newsLines(null, error = "時間切れ"))
+        assertEquals(listOf("読み込み中…"), newsLines(good.copy(news = ""), error = null))
+    }
 }

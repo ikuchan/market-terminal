@@ -10,3 +10,8 @@ fun next(prev: Shown?, fetched: Shown?): Shown =
 /** いちばん上の行：「MKT  更新時刻」、古ければ「つながらず」を添える。 */
 fun header(s: Shown): String =
     listOf("MKT", s.updated, if (s.stale) "つながらず" else "").filter { it.isNotEmpty() }.joinToString("  ")
+
+/** ニュースの一覧に出す行。見出しが無ければ、取れなかった理由か「読み込み中…」を一行だけ。 */
+fun newsLines(s: Shown?, error: String?): List<String> =
+    s?.news?.lines()?.filter { it.isNotBlank() }?.takeIf { it.isNotEmpty() }
+        ?: listOf(error?.let { "取得できず（$it）" } ?: "読み込み中…")

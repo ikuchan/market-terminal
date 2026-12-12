@@ -15,6 +15,9 @@ ALLOWED = {
 }
 
 
-def test_widget_layout_uses_only_remoteviews_widgets():
-    tags = {el.tag for el in ET.parse(LAYOUT_DIR / "widget.xml").iter()}
-    assert tags - ALLOWED == set()
+def test_widget_layouts_use_only_remoteviews_widgets():
+    files = sorted(LAYOUT_DIR.glob("widget*.xml"))  # ウィジェット本体と、ニュース一覧の 1 行
+    assert len(files) >= 2
+    for f in files:
+        tags = {el.tag for el in ET.parse(f).iter()}
+        assert tags - ALLOWED == set(), f.name

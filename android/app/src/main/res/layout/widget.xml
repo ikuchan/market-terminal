@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 黒地に琥珀色（market-terminal の画面と同じ）。上の行を押すと取り直し、下を押すと端末を開く -->
+<!-- 黒地に琥珀色（market-terminal の画面と同じ）。上の行を押すと取り直し、数字や見出しを押すと端末を開く -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical" android:background="#000000" android:padding="10dp">
@@ -11,6 +11,7 @@
     <!-- 区切り線。素の View はウィジェットで使えない（「読み込めません」になる）ので ImageView で -->
     <ImageView android:layout_width="match_parent" android:layout_height="1dp" android:background="#8A6000"
         android:layout_marginTop="6dp" android:layout_marginBottom="6dp" />
-    <TextView android:id="@+id/news" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
-        android:textColor="#FFB000" android:textSize="13sp" android:lineSpacingExtra="3dp" android:ellipsize="end" />
+    <!-- ニュースは指でスクロールする一覧。1 行の見た目は widget_news_item.xml -->
+    <ListView android:id="@+id/news" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:divider="@null" android:dividerHeight="0dp" android:scrollbars="none" />
 </LinearLayout>

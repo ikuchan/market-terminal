@@ -41,14 +41,22 @@ class MktWidget : AppWidgetProvider() {
             val v = RemoteViews(context.packageName, R.layout.widget)
             v.setTextViewText(R.id.header, (if (s == null) "MKT" else header(s)) + "  ↻")
             v.setTextViewText(R.id.indices, s?.indices ?: "")
-            val news = s?.news?.takeIf { it.isNotEmpty() }
-            v.setTextViewText(R.id.news, news ?: error?.let { "取得できず（$it）" } ?: "読み込み中…")
+            val lines = RemoteViews.RemoteCollectionItems.Builder()
+            newsLines(s, error).forEachIndexed { i, text ->
+                val line = RemoteViews(context.packageName, R.layout.widget_news_item)
+                line.setTextViewText(R.id.line, text)
+                line.setOnClickFillInIntent(R.id.line, Intent())  // 一覧の中は root の押下が届かないので、行ごとに
+                lines.addItem(i.toLong(), line)
+            }
+            v.setRemoteAdapter(R.id.news, lines.build())
             val refresh = Intent(context, MktWidget::class.java).setAction(ACTION_REFRESH)
             v.setOnClickPendingIntent(R.id.header,
                 PendingIntent.getBroadcast(context, 0, refresh, PendingIntent.FLAG_IMMUTABLE))
             val open = Intent(context, OpenTerminal::class.java)  // 端末をアプリの中で開く
             v.setOnClickPendingIntent(R.id.root,
                 PendingIntent.getActivity(context, 1, open, PendingIntent.FLAG_IMMUTABLE))
+            v.setPendingIntentTemplate(R.id.news,  // 行の押下の元。行ごとの中身を足すので MUTABLE
+                PendingIntent.getActivity(context, 2, open, PendingIntent.FLAG_MUTABLE))
             val manager = AppWidgetManager.getInstance(context)
             manager.updateAppWidget(ComponentName(context, MktWidget::class.java), v)
         }
