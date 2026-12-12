@@ -14,7 +14,7 @@ CATALOG: list[tuple[str, str, str, str]] = [
     ("株価指数 米国", "S&P 500", "^GSPC", "SP500 SPX エスアンドピー"),
     ("株価指数 米国", "NASDAQ 総合", "^IXIC", "ナスダック COMP"),
     ("株価指数 米国", "NYダウ", "^DJI", "ダウ平均 DOW INDU"),
-    ("株価指数 日本", "日経平均", "^N225", "日経225 225 NKY"),
+    ("株価指数 日本", "日経平均", "^N225", "日経225 225 NKY にっけいへいきん"),
     ("株価指数 日本", "TOPIX（ETF 1306）", "1306.T", "トピックス TPX"),
     ("米国株", "アップル", "AAPL", "Apple"),
     ("米国株", "マイクロソフト", "MSFT", "Microsoft"),
@@ -38,27 +38,27 @@ CATALOG: list[tuple[str, str, str, str]] = [
     ("米国株", "AMD", "AMD", "エーエムディー Advanced Micro Devices"),
     ("米国株", "パランティア", "PLTR", "Palantir"),
     ("米国株", "コカ・コーラ", "KO", "コカコーラ Coca-Cola"),
-    ("日本株", "トヨタ自動車", "7203.T", "Toyota"),
+    ("日本株", "トヨタ自動車", "7203.T", "Toyota とよた"),
     ("日本株", "ソニーグループ", "6758.T", "Sony"),
     ("日本株", "三菱UFJ", "8306.T", "MUFG みつびしゆーえふじぇー"),
     ("日本株", "キーエンス", "6861.T", "Keyence"),
     ("日本株", "ソフトバンクグループ", "9984.T", "SoftBank SBG"),
     ("日本株", "ファーストリテイリング（ユニクロ）", "9983.T", "Fast Retailing Uniqlo"),
-    ("日本株", "東京エレクトロン", "8035.T", "Tokyo Electron 東エレク"),
-    ("日本株", "日立製作所", "6501.T", "Hitachi"),
-    ("日本株", "NTT", "9432.T", "日本電信電話 エヌティーティー"),
-    ("日本株", "三井住友FG", "8316.T", "SMFG 三井住友フィナンシャルグループ"),
-    ("日本株", "信越化学", "4063.T", "Shin-Etsu"),
-    ("日本株", "任天堂", "7974.T", "Nintendo"),
-    ("日本株", "三菱商事", "8058.T", "Mitsubishi Corp"),
-    ("日本株", "伊藤忠商事", "8001.T", "Itochu"),
+    ("日本株", "東京エレクトロン", "8035.T", "Tokyo Electron 東エレク とうきょうえれくとろん とうえれく"),
+    ("日本株", "日立製作所", "6501.T", "Hitachi ひたち"),
+    ("日本株", "NTT", "9432.T", "日本電信電話 エヌティーティー にっぽんでんしんでんわ"),
+    ("日本株", "三井住友FG", "8316.T", "SMFG 三井住友フィナンシャルグループ みついすみとも"),
+    ("日本株", "信越化学", "4063.T", "Shin-Etsu しんえつかがく"),
+    ("日本株", "任天堂", "7974.T", "Nintendo にんてんどう"),
+    ("日本株", "三菱商事", "8058.T", "Mitsubishi Corp みつびししょうじ"),
+    ("日本株", "伊藤忠商事", "8001.T", "Itochu いとうちゅう"),
     ("日本株", "リクルート", "6098.T", "Recruit"),
-    ("日本株", "武田薬品", "4502.T", "Takeda"),
-    ("日本株", "ホンダ", "7267.T", "本田技研 Honda"),
+    ("日本株", "武田薬品", "4502.T", "Takeda たけだやくひん"),
+    ("日本株", "ホンダ", "7267.T", "本田技研 Honda ほんだ"),
     ("日本株", "KDDI", "9433.T", "ケーディーディーアイ au"),
     ("日本株", "みずほFG", "8411.T", "Mizuho"),
     ("日本株", "アドバンテスト", "6857.T", "Advantest"),
-    ("日本株", "三菱重工", "7011.T", "Mitsubishi Heavy"),
+    ("日本株", "三菱重工", "7011.T", "Mitsubishi Heavy みつびしじゅうこう"),
     ("暗号資産", "ビットコイン（円）", "BTC-JPY", "Bitcoin BTC 仮想通貨"),
     ("暗号資産", "イーサリアム（円）", "ETH-JPY", "Ethereum ETH 仮想通貨"),
     ("暗号資産", "ソラナ（円）", "SOL-JPY", "Solana SOL 仮想通貨"),
@@ -78,6 +78,9 @@ CATALOG: list[tuple[str, str, str, str]] = [
     ("日本国債 利回り", "日本国債 30年", "JGB30", "JPGG30 JGBS30"),
     ("日本国債 利回り", "日本国債 40年", "JGB40", "JPGG40 JGBS40"),
 ]
+# 種類の読み（漢字の種類名を、ひらがなでも探せるように）
+KIND_READINGS = {"米国株": "べいこくかぶ", "日本株": "にほんかぶ", "暗号資産": "あんごうしさん かそうつうか",
+                 "米国債": "べいこくさい", "日本国債": "にほんこくさい にっぽんこくさい", "株価指数": "かぶかしすう"}
 LIMIT = 50  # 出す行の上限
 VERBS = {"GP", "N", "BT", "WEI"}  # コマンドの語は記号として出さない
 
@@ -88,7 +91,12 @@ def _fold(s: str) -> str:
     return "".join(chr(ord(c) + 0x60) if "ぁ" <= c <= "ゖ" else c for c in s)
 
 
-_HAYSTACK = [_fold(" ".join((kind, name, sym, sym.removesuffix(".T"), aliases))) for kind, name, sym, aliases in CATALOG]
+def _readings(kind: str) -> str:
+    return " ".join(r for k, r in KIND_READINGS.items() if k in kind)
+
+
+_HAYSTACK = [_fold(" ".join((kind, _readings(kind), name, sym, sym.removesuffix(".T"), aliases)))
+             for kind, name, sym, aliases in CATALOG]
 
 
 def search(q: str) -> dict:
@@ -98,7 +106,8 @@ def search(q: str) -> dict:
         {"kind": kind, "name": name, "symbol": sym}
         for (kind, name, sym, _), hay in zip(CATALOG, _HAYSTACK, strict=True)
         if words and all(w in hay for w in words)
-    ][:LIMIT]
+    ]
+    results = sorted(results, key=lambda r: _fold(r["symbol"]) != _fold(q.strip()))[:LIMIT]  # 記号がそのまま一致するものを先に
     if not results and len(words) == 1 and words[0].upper() not in VERBS:
         try:
             results = [{"kind": "", "name": "（一覧に無い記号）", "symbol": normalize_symbol(q)}]

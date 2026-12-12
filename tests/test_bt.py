@@ -84,3 +84,12 @@ def test_run_refuses_too_short_history():
 def test_numbers_are_plain_floats():
     r = bt.metrics(pd.Series([1.0, 1.1], index=pd.date_range("2020-01-01", periods=2)), base=1.0)
     assert all(type(x) is float for x in r.values())
+
+
+def test_rejects_zero_or_negative_prices(monkeypatch):
+    from core.data import NoData
+
+    df = _frame([1.0, 0.5, -0.1, 0.3], [1.0, 0.5, -0.1, 0.3])  # 利回り（日本国債）はマイナスだった時期がある
+    monkeypatch.setattr(bt, "daily", lambda *a, **k: df)
+    with pytest.raises(NoData, match="0 以下"):
+        bt.backtest("JGB10", [])

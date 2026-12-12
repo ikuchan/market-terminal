@@ -30,11 +30,16 @@ def _date(s: str) -> pd.Timestamp | None:
 def parse(text: str) -> pd.DataFrame:
     """行は日付、列は年限（年、int）、値は利回り（%）。「-」は欠け。日付が和暦でない行（見出し・空行・注記）は読まない。"""
     lines = text.splitlines()
-    head = next(i for i, line in enumerate(lines) if line.startswith("基準日"))
+    head = next((i for i, line in enumerate(lines) if line.startswith("基準日")), None)
+    if head is None:  # CSV でない（メンテナンスの画面など）か、形が変わった
+        raise NoData("財務省の国債金利の表が読めない（見出しの行が無い）")
     df = pd.read_csv(io.StringIO("\n".join(lines[head:])), dtype=str)
     df.index = [_date(s) for s in df.pop("基準日").fillna("")]
     df = df[df.index.notna()]
-    df.columns = [int(c.removesuffix("年")) for c in df.columns]
+    try:
+        df.columns = [int(c.removesuffix("年")) for c in df.columns]
+    except ValueError as e:
+        raise NoData(f"財務省の国債金利の表の列が読めない: {list(df.columns)}") from e
     return df.apply(pd.to_numeric, errors="coerce").sort_index()
 
 

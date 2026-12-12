@@ -118,6 +118,8 @@ def backtest(symbol: str, rule_tokens: list[str]) -> dict:
     fast, slow = parse_rule(rule_tokens)
     s = normalize_symbol(symbol)
     df = daily(s, start=START, adjusted=True)
+    if (df[["open", "close"]] <= 0).any().any():  # 売り買いの値にならない（利回りは 0 以下だった時期がある）
+        raise NoData(f"{s} は値が 0 以下の日があるので、バックテストできません（利回りなど）")
     return {"symbol": s, "rule": f"SMA {fast} {slow}", "fee_pct": FEE * 100} | run(df, fast, slow)
 
 

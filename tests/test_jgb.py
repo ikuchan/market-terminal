@@ -54,3 +54,11 @@ def test_network_error_is_nodata(monkeypatch):
     monkeypatch.setattr(jgb, "cached", lambda name, f: f())
     with pytest.raises(NoData):
         jgb.jgb10()
+
+
+@pytest.mark.parametrize("body", ["<html>メンテナンス中</html>", HEAD])
+def test_bad_or_empty_csv_is_nodata(monkeypatch, body):
+    monkeypatch.setattr(jgb, "_get", lambda url: body)
+    monkeypatch.setattr(jgb, "cached", lambda name, f: f())
+    with pytest.raises(NoData):
+        jgb.jgb10()

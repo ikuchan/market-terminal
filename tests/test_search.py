@@ -62,3 +62,11 @@ def test_commands_win(monkeypatch):
 
     monkeypatch.setattr(main, "top", lambda: {"symbol": "主要", "items": []})
     assert TestClient(main.app).get("/api/cmd", params={"q": "N"}).json()["type"] == "n"  # N は検索にしない
+
+
+def test_exact_symbol_first():
+    assert syms("V")[0] == "V" and syms("MA")[0] == "MA"  # 短い記号は、記号がそのまま一致するものを先に
+
+
+def test_kanji_names_by_reading():
+    assert syms("にんてんどう") == ["7974.T"] and syms("ひたち") == ["6501.T"]
