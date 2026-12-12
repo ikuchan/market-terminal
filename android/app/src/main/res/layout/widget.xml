@@ -8,7 +8,8 @@
         android:paddingBottom="6dp" android:text="MKT  ↻" />
     <TextView android:id="@+id/indices" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:textColor="#FFB000" android:textSize="13sp" android:fontFamily="monospace" android:lineSpacingExtra="2dp" />
-    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#8A6000"
+    <!-- 区切り線。素の View はウィジェットで使えない（「読み込めません」になる）ので ImageView で -->
+    <ImageView android:layout_width="match_parent" android:layout_height="1dp" android:background="#8A6000"
         android:layout_marginTop="6dp" android:layout_marginBottom="6dp" />
     <TextView android:id="@+id/news" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
         android:textColor="#FFB000" android:textSize="13sp" android:lineSpacingExtra="3dp" android:ellipsize="end" />
