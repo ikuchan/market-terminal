@@ -14,21 +14,35 @@ import android.widget.RemoteViews
 class MktWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         draw(context, Store.load(context))
-        RefreshJob.schedule(context)
+        refreshNow(context)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == ACTION_REFRESH) RefreshJob.schedule(context) else super.onReceive(context, intent)
+        if (intent.action == ACTION_REFRESH) refreshNow(context) else super.onReceive(context, intent)
+    }
+
+    /** その場で取りに行く（受け取りの持ち時間は約 10 秒なので 8 秒まで）。間に合わなければ控えの仕事に回す。 */
+    private fun refreshNow(context: Context) {
+        val pending = goAsync()
+        Thread {
+            try {
+                Refresher.run(context, 8_000)
+                if (Store.load(context)?.stale != false) RefreshJob.schedule(context)
+            } finally {
+                pending.finish()
+            }
+        }.start()
     }
 
     companion object {
         const val ACTION_REFRESH = "mkt.widget.REFRESH"
 
-        fun draw(context: Context, s: Shown?) {
+        fun draw(context: Context, s: Shown?, error: String? = null) {
             val v = RemoteViews(context.packageName, R.layout.widget)
             v.setTextViewText(R.id.header, (if (s == null) "MKT" else header(s)) + "  ↻")
             v.setTextViewText(R.id.indices, s?.indices ?: "")
-            v.setTextViewText(R.id.news, s?.news ?: "読み込み中…")
+            val news = s?.news?.takeIf { it.isNotEmpty() }
+            v.setTextViewText(R.id.news, news ?: error?.let { "取得できず（$it）" } ?: "読み込み中…")
             val refresh = Intent(context, MktWidget::class.java).setAction(ACTION_REFRESH)
             v.setOnClickPendingIntent(R.id.header,
                 PendingIntent.getBroadcast(context, 0, refresh, PendingIntent.FLAG_IMMUTABLE))

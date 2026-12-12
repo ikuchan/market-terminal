@@ -8,25 +8,24 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** /api/widget を取りに行き、ウィジェットを描き直す。サーバーが冷えていると十数秒かかるので、別のスレッドで待つ。 */
-class RefreshJob : JobService() {
-    override fun onStartJob(params: JobParameters): Boolean {
-        Thread {
-            val fetched = try { fetch() } catch (e: Exception) { Log.w("mkt", "取れない", e); null }
-            val shown = next(Store.load(this), fetched)
-            Store.save(this, shown)
-            MktWidget.draw(this, shown)
-            jobFinished(params, false)
-        }.start()
-        return true
+/** /api/widget を取りに行き、覚えておいて、ウィジェットを描き直す。待つので、呼ぶのは別のスレッドから。 */
+object Refresher {
+    fun run(c: Context, readTimeoutMs: Int) {
+        var error: String? = null
+        val fetched = try { fetch(readTimeoutMs) } catch (e: Exception) {
+            Log.w("mkt", "取れない", e)
+            error = e.javaClass.simpleName + (e.message?.let { ": $it" } ?: "")
+            null
+        }
+        val shown = next(Store.load(c), fetched)
+        Store.save(c, shown)
+        MktWidget.draw(c, shown, error)
     }
 
-    override fun onStopJob(params: JobParameters) = false
-
-    private fun fetch(): Shown {
+    private fun fetch(readTimeoutMs: Int): Shown {
         val c = URL(BuildConfig.TERMINAL_URL.trimEnd('/') + "/api/widget").openConnection() as HttpURLConnection
-        c.connectTimeout = 10_000
-        c.readTimeout = 40_000  // 冷えたサーバーは指数・ニュース・翻訳を取りに行くので長めに
+        c.connectTimeout = 8_000
+        c.readTimeout = readTimeoutMs
         try {
             check(c.responseCode == 200) { "HTTP ${c.responseCode}" }
             val j = JSONObject(c.inputStream.bufferedReader().readText())
@@ -35,6 +34,19 @@ class RefreshJob : JobService() {
             c.disconnect()
         }
     }
+}
+
+/** 30 分ごとの更新の控え。Android が後回しにすることがあるので、押したときと置いたときは MktWidget がその場で取りに行く。 */
+class RefreshJob : JobService() {
+    override fun onStartJob(params: JobParameters): Boolean {
+        Thread {
+            Refresher.run(this, 40_000)  // 冷えたサーバーは指数・ニュース・翻訳を取りに行くので長めに
+            jobFinished(params, false)
+        }.start()
+        return true
+    }
+
+    override fun onStopJob(params: JobParameters) = false
 
     companion object {
         fun schedule(c: Context) { scheduler(c).schedule(jobInfo(c)) }

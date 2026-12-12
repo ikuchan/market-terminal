@@ -11,6 +11,7 @@ import android.view.WindowInsets
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 
 /** 端末（market-terminal の画面）をアプリの中で開く。ニュースの記事など、外のページはブラウザで開く。 */
 class OpenTerminal : Activity() {
@@ -31,7 +32,11 @@ class OpenTerminal : Activity() {
                     return true
                 }
             }
-            // 画面の上下（時計の帯・操作の帯）に重ならないように
+        }
+        // 画面の上下（時計の帯・操作の帯・キーボード）に重ならないように。WebView は自分の余白を無視するので、外の枠に余白を付ける
+        val frame = FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+            addView(web)
             setOnApplyWindowInsetsListener { v: View, insets: WindowInsets ->
                 val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime())
                 v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
@@ -39,7 +44,7 @@ class OpenTerminal : Activity() {
             }
         }
         window.decorView.setBackgroundColor(Color.BLACK)
-        setContentView(web)
+        setContentView(frame)
         if (savedInstanceState == null) web.loadUrl(home.toString()) else web.restoreState(savedInstanceState)
     }
 
