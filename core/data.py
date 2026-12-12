@@ -62,6 +62,10 @@ def daily(symbol: str, start: str = "2015-01-01", adjusted: bool = False) -> pd.
     配当で値が下がる日を、持ち続けたときの損に数えないため）。
     """
     s = normalize_symbol(symbol)
+    if m := re.fullmatch(r"JGB(\d{1,2})", s):  # 日本国債（年限）。Yahoo に無いので財務省から
+        from .jgb import daily_jgb
+
+        return daily_jgb(int(m[1]), start)
     adjustment = "splits_and_dividends" if adjusted else "splits_only"
 
     def fetch() -> pd.DataFrame:

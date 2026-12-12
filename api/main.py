@@ -19,6 +19,7 @@ from core.bt import BadRule, backtest
 from core.data import BadSymbol, NoData
 from core.gp import gp
 from core.news import news, top
+from core.search import search
 from core.wei import wei
 from core.widget import widget
 
@@ -28,7 +29,7 @@ ROOT = Path(__file__).resolve().parent.parent
 WEB_DIR = ROOT / "web"
 load_dotenv(ROOT / ".env")  # 秘密（ANTHROPIC_API_KEY・FRED_API_KEY）。無ければ何もしない
 
-HELP = "使えるコマンド: <銘柄> GP（チャート）、<銘柄> N（ニュース。銘柄を省くと主要な銘柄のまとめ）、<銘柄> BT [SMA 短 長]（バックテスト）、WEI（世界の主要指数）"
+HELP = "使えるコマンド: <銘柄> GP（チャート）、<銘柄> N（ニュース。銘柄を省くと主要な銘柄のまとめ）、<銘柄> BT [SMA 短 長]（バックテスト）、WEI（世界の主要指数）。ほかの文字は名前で検索（例 トヨタ、ソラナ、米国債、日本国債 10年）"
 
 
 @asynccontextmanager
@@ -68,7 +69,10 @@ def cmd(q: str = Query(..., max_length=100)):
         return _error(400, str(e))
     except NoData as e:
         return _error(404, str(e))
-    return _error(400, f"知らないコマンドです: {q.strip()!r}。{HELP}")
+    found = search(q)  # コマンドに当たらなければ、名前や記号で探す
+    if found["results"]:
+        return {"type": "search", "data": found}
+    return _error(400, f"知らないコマンドで、名前でも見つかりません: {q.strip()!r}。{HELP}")
 
 
 @app.get("/api/widget")

@@ -76,7 +76,7 @@
 <body>
   <form id="cmdbar" autocomplete="off">
     <label for="cmd">&gt;</label>
-    <input id="cmd" name="q" placeholder="NVDA GP" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go">
+    <input id="cmd" name="q" placeholder="NVDA GP ／ トヨタ" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go">
     <button id="go" type="submit">GO</button>
   </form>
   <div id="head">
@@ -110,6 +110,7 @@
     downColor: css("--down"), borderDownColor: css("--down"), wickDownColor: css("--down"),
   });
   const lineOpts = { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false };
+  const closeLine = chart.addSeries(LC.LineSeries, { lineWidth: 2, color: css("--amber"), priceLineVisible: false }); // 値が一日一つのもの（日本国債）
   const ma50 = chart.addSeries(LC.LineSeries, { ...lineOpts, color: css("--ma50") });
   const ma200 = chart.addSeries(LC.LineSeries, { ...lineOpts, color: css("--ma200") });
 
@@ -164,6 +165,21 @@
     msg("行を押すとチャート（GP）");
   }
 
+  function showSearch(d) {
+    view("list", `検索：${d.query}`);
+    const t = el("table"), head = t.insertRow();
+    for (const [h, cls] of [["名前", ""], ["記号", ""], ["種類", "wide"]]) head.append(el("th", cls, h));
+    for (const r of d.results) {
+      const tr = t.insertRow();
+      tr.className = "go";
+      tr.title = `${r.symbol} GP`;
+      tr.addEventListener("click", () => run(`${r.symbol} GP`));
+      tr.append(el("td", "", r.name), el("td", "dim", r.symbol), el("td", "wide dim", r.kind));
+    }
+    $("list").append(t);
+    msg("行を押すとチャート（GP）");
+  }
+
   function showN(d) {
     view("list", `${d.symbol} ニュース`);
     for (const it of d.items) {
@@ -205,15 +221,18 @@
 
   function showGP(d) {
     view("chart", d.symbol, d.as_of);
-    candles.setData(d.candles);
+    const flat = d.candles.every((c) => c.open === c.close && c.high === c.close && c.low === c.close); // 始値も高値も安値も無い（日本国債）
+    candles.setData(flat ? [] : d.candles);
+    closeLine.setData(flat ? d.candles.map((c) => ({ time: c.time, value: c.close })) : []);
     ma50.setData(d.ma50);
     ma200.setData(d.ma200);
     const n = d.candles.length;
     const bars = Math.min(260, Math.round($("chart").clientWidth / 3)); // PC は約1年、スマホは約半年
     chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - bars), to: n + 3 });
-    $("last").textContent = fmt(d.last);
+    const f = (x) => (flat ? x.toFixed(3) : fmt(x)); // 利回りは 3 桁（財務省の表と同じ）
+    $("last").textContent = f(d.last);
     const sign = d.change >= 0 ? "+" : "";
-    $("chg").textContent = `${sign}${fmt(d.change)} (${sign}${d.change_pct.toFixed(2)}%)`;
+    $("chg").textContent = `${sign}${f(d.change)} (${sign}${d.change_pct.toFixed(2)}%)`;
     $("chg").className = d.change >= 0 ? "up" : "down";
     msg("");
   }
@@ -258,7 +277,7 @@
       const body = await r.json().catch(() => ({ error: `サーバーの応答が読めません (${r.status})` }));
       if (!r.ok || body.error) throw new Error(body.error || `エラー ${r.status}`);
       current = q;
-      ({ gp: showGP, n: showN, wei: showWEI, bt: showBT })[body.type](body.data);
+      ({ gp: showGP, n: showN, wei: showWEI, bt: showBT, search: showSearch })[body.type](body.data);
       if (q === "N") setTicker(body.data.items);
       $("ticker").hidden = q === "N" || !$("ticker").childElementCount;
     } catch (e) {
@@ -273,6 +292,7 @@
     if (matchMedia("(pointer: coarse)").matches) $("cmd").blur(); // スマホはキーボードを閉じてチャートを見せる
   });
   $("cmd").addEventListener("keydown", (e) => {
+    if (e.isComposing) return; // 日本語の変換中は ↑↓ を変換の候補選びに使わせる
     if (e.key === "ArrowUp" && hpos > 0) { $("cmd").value = history[--hpos]; e.preventDefault(); }
     if (e.key === "ArrowDown") { hpos = Math.min(history.length, hpos + 1); $("cmd").value = history[hpos] || ""; e.preventDefault(); }
   });
