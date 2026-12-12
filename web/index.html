@@ -187,7 +187,8 @@
     }
     $("list").append(t);
     const how = d.results.length ? "行を押すとチャート（GP）" : "出せる候補がありません";
-    msg(d.source === "haiku" ? `一覧に無いので Haiku に聞きました（間違うことがあります）。${d.note}\n${how}` : how);
+    const from = { yahoo: "一覧に無いので Yahoo で検索しました。", haiku: "一覧に無いので、Haiku に名前を言い換えてもらって Yahoo で検索しました（関連の候補は Haiku の答えで、間違うことがあります）。" }[d.source];
+    msg(from ? `${from}\n${how}` : how);
   }
 
   function showN(d) {

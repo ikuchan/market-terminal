@@ -31,3 +31,8 @@ def _no_real_haiku_search(monkeypatch):
         raise AssertionError("テストから Claude を呼ばない")
 
     monkeypatch.setattr(ask, "_call", no_network)
+
+    def no_yahoo(q):
+        raise AssertionError("テストから Yahoo の検索を呼ばない")
+
+    monkeypatch.setattr(ask, "_yahoo", no_yahoo)

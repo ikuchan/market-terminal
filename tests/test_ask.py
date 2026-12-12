@@ -1,24 +1,33 @@
-"""一覧に無い言葉を Haiku に聞いて、記号の候補を出す。外の通信はしない（Haiku と Yahoo は差し替え）。"""
+"""一覧に無い言葉を、Yahoo の検索（いま上場しているもの）と Haiku（名前の言い換えと関連の銘柄）で探す。外の通信はしない。"""
 import pandas as pd
 import pytest
 
 from core import ask
 from core.data import NoData
 
+ANT = {"symbol": "ANT", "shortname": "Anthropic, PBC", "quoteType": "EQUITY"}
+
 
 @pytest.fixture
-def offline(monkeypatch, tmp_path):
-    monkeypatch.setattr(ask.data, "CACHE_DIR", tmp_path)
-    calls = []
+def offline(monkeypatch):
+    log = {"haiku": [], "yahoo": []}
 
     def fake_call(q):
-        calls.append(q)
-        return ask.Answer(note="Anthropic は非上場", candidates=[
+        log["haiku"].append(q)
+        return ask.Answer(queries=["Anthropic"], candidates=[
             ask.Candidate(symbol="AMZN", name_ja="アマゾン", reason="Anthropic に出資"),
-            ask.Candidate(symbol="GOOGL", name_ja="アルファベット", reason="Anthropic に出資"),
             ask.Candidate(symbol="FAKE1", name_ja="でたらめ", reason="Yahoo に無い"),
             ask.Candidate(symbol="../etc", name_ja="悪い形", reason="記号の形でない"),
+            ask.Candidate(symbol="ANT", name_ja="アンソロピック", reason="重なり"),
         ])
+
+    def fake_yahoo(q):
+        log["yahoo"].append(q)
+        if q == "Anthropic":
+            return [ANT, {"symbol": "X1", "shortname": "投資信託", "quoteType": "MUTUALFUND"},  # 投信などは出さない
+                    {"symbol": "ANT.TO", "shortname": "カナダ", "quoteType": "EQUITY"},  # 米国と東京のほかは出さない
+                    {"symbol": "ANT.F", "shortname": "ドイツ", "quoteType": "EQUITY"}]
+        return []
 
     def fake_daily(sym, *a, **k):
         if sym == "FAKE1":
@@ -26,25 +35,32 @@ def offline(monkeypatch, tmp_path):
         return pd.DataFrame({"close": [1.0, 2.0]})
 
     monkeypatch.setattr(ask, "_call", fake_call)
+    monkeypatch.setattr(ask, "_yahoo", fake_yahoo)
     monkeypatch.setattr(ask, "daily", fake_daily)
-    return calls
+    return log
 
 
-def test_keeps_only_real_symbols(offline):
+def test_yahoo_listing_first_then_related(offline):
     d = ask.ask("アンソロピック")
-    assert [r["symbol"] for r in d["results"]] == ["AMZN", "GOOGL"]  # Yahoo に無いものと、形の悪いものは出さない
-    assert d["results"][0] == {"kind": "Haiku の候補", "name": "アマゾン", "symbol": "AMZN", "reason": "Anthropic に出資"}
-    assert d["note"] == "Anthropic は非上場" and d["source"] == "haiku"
+    assert [r["symbol"] for r in d["results"]] == ["ANT", "AMZN"]  # Yahoo で見つかった上場銘柄が先。重なりと取れないものは出さない
+    assert d["results"][0] == {"kind": "Yahoo の検索", "name": "Anthropic, PBC", "symbol": "ANT", "reason": "「Anthropic」で検索"}
+    assert d["results"][1]["kind"] == "Haiku の候補（関連）"
+    assert d["source"] == "haiku"
 
 
-def test_same_words_are_asked_once(offline):
+def test_direct_yahoo_hit_skips_haiku(offline):
+    d = ask.ask("Anthropic")
+    assert [r["symbol"] for r in d["results"]] == ["ANT"] and offline["haiku"] == [] and d["source"] == "yahoo"
+
+
+def test_haiku_answer_is_kept(offline):
     ask.ask("アンソロピック")
-    ask.ask("  アンソロピック ")  # 前後の空白は同じ言葉
-    assert offline == ["アンソロピック"]
+    ask.ask("  アンソロピック ")
+    assert offline["haiku"] == ["アンソロピック"]
 
 
-def test_failure_is_nodata(monkeypatch, tmp_path):
-    monkeypatch.setattr(ask.data, "CACHE_DIR", tmp_path)
+def test_failure_is_nodata(monkeypatch):
+    monkeypatch.setattr(ask, "_yahoo", lambda q: [])
 
     def boom(q):
         raise RuntimeError("認証が無い")
@@ -60,11 +76,11 @@ def test_dispatch_asks_only_when_catalog_has_nothing(monkeypatch):
     from api import main
 
     asked = []
-    monkeypatch.setattr(main, "ask", lambda q: asked.append(q) or {"query": q, "results": [], "note": "無い", "source": "haiku"})
+    monkeypatch.setattr(main, "ask", lambda q: asked.append(q) or {"query": q, "results": [], "source": "haiku"})
     c = TestClient(main.app)
     assert c.get("/api/cmd", params={"q": "トヨタ"}).json()["data"].get("source") is None  # 一覧で足りれば聞かない
-    r = c.get("/api/cmd", params={"q": "アンソロピック"})
-    assert r.status_code == 200 and r.json()["type"] == "search" and asked == ["アンソロピック"]
+    r = c.get("/api/cmd", params={"q": "ほげほげ"})
+    assert r.status_code == 200 and r.json()["type"] == "search" and asked == ["ほげほげ"]
 
 
 def test_suggest_is_local_and_short(monkeypatch):
@@ -72,10 +88,9 @@ def test_suggest_is_local_and_short(monkeypatch):
 
     from api import main
 
-    monkeypatch.setattr(main, "ask", lambda q: pytest.fail("候補の表示で Haiku を呼ばない"))
+    monkeypatch.setattr(main, "ask", lambda q: pytest.fail("候補の表示で外に聞かない"))
     c = TestClient(main.app)
     d = c.get("/api/suggest", params={"q": "株"}).json()
     assert 0 < len(d["results"]) <= main.SUGGEST_LIMIT and d["ask"] is False
-    d = c.get("/api/suggest", params={"q": "アンソロピック"}).json()
-    assert d == {"results": [], "ask": True}  # 一覧に無い → 「Enter で Haiku に聞く」を出す
+    assert c.get("/api/suggest", params={"q": "ほげほげ"}).json() == {"results": [], "ask": True}
     assert c.get("/api/suggest", params={"q": "NVDA GP"}).json()["ask"] is False  # コマンドの形なら聞かない

@@ -17,6 +17,7 @@ CATALOG: list[tuple[str, str, str, str]] = [
     ("株価指数 日本", "日経平均", "^N225", "日経225 225 NKY にっけいへいきん"),
     ("株価指数 日本", "TOPIX（ETF 1306）", "1306.T", "トピックス TPX"),
     ("米国株", "アップル", "AAPL", "Apple"),
+    ("米国株", "アンソロピック", "ANT", "Anthropic Claude"),  # 2026-11-19 に Nasdaq に上場
     ("米国株", "マイクロソフト", "MSFT", "Microsoft"),
     ("米国株", "エヌビディア", "NVDA", "NVIDIA"),
     ("米国株", "アマゾン", "AMZN", "Amazon"),

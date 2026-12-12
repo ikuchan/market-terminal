@@ -71,3 +71,7 @@ def test_exact_symbol_first():
 
 def test_kanji_names_by_reading():
     assert syms("にんてんどう") == ["7974.T"] and syms("ひたち") == ["6501.T"]
+
+
+def test_anthropic_is_listed():
+    assert syms("アンソロピック") == ["ANT"]  # 2026-11-19 に Nasdaq に上場
