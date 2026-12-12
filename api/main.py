@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from core.bt import BadRule, backtest
 from core.data import BadSymbol, NoData
 from core.gp import gp
-from core.news import news
+from core.news import news, top
 from core.wei import wei
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(name)s:%(lineno)d - %(message)s")
@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parent.parent
 WEB_DIR = ROOT / "web"
 load_dotenv(ROOT / ".env")  # 秘密（ANTHROPIC_API_KEY・FRED_API_KEY）。無ければ何もしない
 
-HELP = "使えるコマンド: <銘柄> GP（チャート）、<銘柄> N（ニュース）、<銘柄> BT [SMA 短 長]（バックテスト）、WEI（世界の主要指数）"
+HELP = "使えるコマンド: <銘柄> GP（チャート）、<銘柄> N（ニュース。銘柄を省くと主要な銘柄のまとめ）、<銘柄> BT [SMA 短 長]（バックテスト）、WEI（世界の主要指数）"
 
 
 @asynccontextmanager
@@ -57,6 +57,8 @@ def cmd(q: str = Query(..., max_length=100)):
             return {"type": "wei", "data": wei()}
         if len(parts) == 2 and verb == "GP":
             return {"type": "gp", "data": gp(parts[0])}
+        if len(parts) == 1 and verb == "N":
+            return {"type": "n", "data": top()}
         if len(parts) == 2 and verb == "N":
             return {"type": "n", "data": news(parts[0])}
         if len(parts) >= 2 and verb == "BT":

@@ -45,3 +45,23 @@ def test_news_attaches_japanese_title(monkeypatch):
     items = news_mod.news("NVDA")["items"]
     assert items[0]["title"] == "New" and items[0]["title_ja"] == "新しい"
     assert "title_ja" not in items[1]  # 訳が無ければ原文だけ
+
+
+def test_translates_in_chunks_and_keeps_done_chunks_on_failure(monkeypatch):
+    """一度に多く頼むと時間切れになりやすい。小分けにし、途中で失敗しても済んだ分は残す。"""
+    sizes = []
+
+    def fake_call(titles):
+        sizes.append(len(titles))
+        if len(sizes) == 2:
+            raise RuntimeError("2 回目だけ失敗")
+        return [f"訳:{t}" for t in titles]
+
+    monkeypatch.setattr(translate, "_call", fake_call)
+    titles = [f"T{i}" for i in range(25)]
+    got = translate.to_japanese(titles)
+    assert sizes == [translate.CHUNK, translate.CHUNK]  # 失敗したら残りは頼まない（止め時計）
+    assert set(got) == set(titles[: translate.CHUNK])  # 1 回目の分は残る
+    monkeypatch.setattr(translate, "_paused_until", 0.0)
+    assert len(translate.to_japanese(titles)) == 25  # 次は残りだけ頼む
+    assert sizes[2:] == [translate.CHUNK, 25 - 2 * translate.CHUNK]

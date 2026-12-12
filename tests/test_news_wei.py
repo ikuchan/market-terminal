@@ -107,3 +107,45 @@ def test_cmd_bt_bad_rule_is_400(client):
 @pytest.mark.parametrize("q", ["NVDA GP X", "WEI X", "GP", ""])
 def test_cmd_extra_or_missing_words_are_unknown(client, q):
     assert client.get("/api/cmd", params={"q": q}).status_code in (400, 422)
+
+
+def _one(title, when, url):
+    return pd.DataFrame({"title": [title], "url": [url], "source": ["S"]},
+                        index=pd.Index(pd.to_datetime([when]), name="date"))
+
+
+def test_top_merges_dedupes_sorts_and_survives_failure(monkeypatch):
+    raw = {
+        "^A": _one("A の記事", "2026-12-01 10:00Z", "https://x/a"),
+        "^B": _one("共通の記事", "2026-12-03 10:00Z", "https://x/same"),
+        "^C": _one("共通の記事", "2026-12-03 10:00Z", "https://x/same"),
+    }
+
+    def fake_fetch(s):
+        if s == "^BAD":
+            raise NoData("取れない")
+        return raw[s]
+
+    monkeypatch.setattr(news_mod, "_fetch", fake_fetch)
+    monkeypatch.setattr(news_mod, "TOP_SYMBOLS", ("^A", "^BAD", "^B", "^C"))
+    monkeypatch.setattr(news_mod, "to_japanese", lambda titles: {"A の記事": "訳A"})
+    d = news_mod.top()
+    assert [(i["title"], i["symbol"]) for i in d["items"]] == [("共通の記事", "^B"), ("A の記事", "^A")]  # 重複は一つ
+    assert d["items"][1]["title_ja"] == "訳A"
+
+
+def test_top_all_failed_is_nodata(monkeypatch):
+    def boom(s):
+        raise NoData("取れない")
+
+    monkeypatch.setattr(news_mod, "_fetch", boom)
+    with pytest.raises(NoData):
+        news_mod.top()
+
+
+def test_cmd_bare_n_is_top(client, monkeypatch):
+    from api import main
+
+    monkeypatch.setattr(main, "top", lambda: {"kind": "top"})
+    r = client.get("/api/cmd", params={"q": " n "})
+    assert r.status_code == 200 and r.json() == {"type": "n", "data": {"kind": "top"}}

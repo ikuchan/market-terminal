@@ -14,6 +14,6 @@ uv sync
 .venv/bin/uvicorn api.main:app --host 127.0.0.1 --port 8000
 ```
 常時起動は systemd --user（`deploy/market-terminal.service` の先頭に入れ方）。コードを変えたら `systemctl --user restart market-terminal`。
-ブラウザで http://127.0.0.1:8000/ を開き、上の欄に `NVDA GP`（チャート）、`NVDA N`（ニュース）、`NVDA BT SMA 50 200`（バックテスト）、`WEI`（世界の主要指数）と打つ（`/` で欄に移る、↑↓で履歴）。`?q=7203.T%20GP` を付けて開くとそのまま出る。
+ブラウザで http://127.0.0.1:8000/ を開くと、主要な銘柄のニュース（`N`）が出る。上の欄に `NVDA GP`（チャート）、`NVDA N`（ニュース）、`NVDA BT SMA 50 200`（バックテスト）、`WEI`（世界の主要指数）と打つ（`/` で欄に移る、↑↓で履歴）。`?q=7203.T%20GP` を付けて開くとそのまま出る。
 
 チャートは [TradingView Lightweight Charts](https://github.com/tradingview/lightweight-charts) 5.4.0（Apache-2.0、`web/vendor/` に同梱）。

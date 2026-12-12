@@ -19,6 +19,7 @@ logger = logging.getLogger(__name__)
 MODEL = "claude-haiku-5-5"
 PAUSE_AFTER_FAILURE = 5 * 60  # 秒。失敗したら、この間は呼ばずに原文だけ返す
 KEEP = 3000  # 残す訳の数の上限（古いものから捨てる）
+CHUNK = 10  # 一度に頼む見出しの数。多いと時間切れになりやすい（10 本で約 8 秒）
 
 SYSTEM = (
     "You translate English financial news headlines into natural Japanese for a Japanese investor. "
@@ -69,22 +70,25 @@ def to_japanese(titles: list[str]) -> dict[str, str]:
             logger.warning("訳のキャッシュが読めないので作り直す", exc_info=True)
             known = {}
         missing = list(dict.fromkeys(t for t in titles if t not in known))
-        if missing and time.monotonic() >= _paused_until:
+        for i in range(0, len(missing), CHUNK):
+            if time.monotonic() < _paused_until:
+                break
+            chunk = missing[i : i + CHUNK]
             t0 = time.monotonic()
             try:
-                ja = _call(missing)
+                ja = _call(chunk)
             except Exception:
                 logger.warning("見出しの翻訳に失敗。%d 秒は原文だけ出す", PAUSE_AFTER_FAILURE, exc_info=True)
                 _paused_until = time.monotonic() + PAUSE_AFTER_FAILURE
-            else:
-                if len(ja) == len(missing):
-                    known.update(zip(missing, ja, strict=True))
-                    known = dict(list(known.items())[-KEEP:])
-                    data.CACHE_DIR.mkdir(exist_ok=True)
-                    tmp = path.with_suffix(".tmp")
-                    pd.to_pickle(known, tmp)
-                    tmp.replace(path)
-                    logger.info("見出し %d 本を翻訳（%.1f 秒）", len(missing), time.monotonic() - t0)
-                else:
-                    logger.warning("訳の数が合わない（%d 本に %d 本）。捨てる", len(missing), len(ja))
+                break
+            if len(ja) != len(chunk):
+                logger.warning("訳の数が合わない（%d 本に %d 本）。捨てる", len(chunk), len(ja))
+                continue
+            known.update(zip(chunk, ja, strict=True))
+            known = dict(list(known.items())[-KEEP:])
+            data.CACHE_DIR.mkdir(exist_ok=True)
+            tmp = path.with_suffix(".tmp")
+            pd.to_pickle(known, tmp)  # 一回ごとに残す（あとで失敗しても済んだ分は消えない）
+            tmp.replace(path)
+            logger.info("見出し %d 本を翻訳（%.1f 秒）", len(chunk), time.monotonic() - t0)
         return {t: known[t] for t in titles if t in known}

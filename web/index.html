@@ -62,6 +62,15 @@
   #list a .t { display: block; font-size: 15px; line-height: 1.4; white-space: normal; }
   #list a .orig { display: block; margin-top: 2px; line-height: 1.3; white-space: normal; }
   @media (max-width: 520px) { #list .wide { display: none; } }
+
+  /* 電光掲示板：主要な銘柄の見出しを下に流し続ける（N の一覧を出しているときは隠す） */
+  #ticker { flex: 0 0 auto; overflow: hidden; white-space: nowrap; border-top: 1px solid var(--amber-dim); background: #0d0900; font-size: 14px; line-height: 30px; height: 30px; }
+  #ticker .track { display: inline-block; animation: tick var(--dur, 120s) linear infinite; }
+  #ticker:active .track { animation-play-state: paused; }
+  #ticker a { color: var(--amber); text-decoration: none; padding: 0 6px; }
+  #ticker .sep { color: var(--amber-dim); }
+  @keyframes tick { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+  @media (prefers-reduced-motion: reduce) { #ticker { overflow-x: auto; } #ticker .track { animation: none; } }
 </style>
 </head>
 <body>
@@ -75,10 +84,11 @@
     <span id="legend" class="legend" hidden><span><i style="background:var(--ma50)"></i>MA50</span><span><i style="background:var(--ma200)"></i>MA200</span></span>
     <span id="legend-bt" class="legend" hidden><span><i style="background:var(--amber)"></i>戦略</span><span><i style="background:var(--ma200)"></i>持ち続け</span></span>
   </div>
-  <div id="msg">コマンドを入力: &lt;銘柄&gt; GP（チャート）、&lt;銘柄&gt; N（ニュース）、&lt;銘柄&gt; BT（バックテスト。例 NVDA BT SMA 50 200）、WEI（世界の主要指数）</div>
+  <div id="msg">コマンドを入力: &lt;銘柄&gt; GP（チャート）、&lt;銘柄&gt; N（ニュース。N だけなら主要な銘柄のまとめ）、&lt;銘柄&gt; BT（バックテスト。例 NVDA BT SMA 50 200）、WEI（世界の主要指数）</div>
   <div id="chart"></div>
   <div id="btchart" hidden></div>
   <div id="list" hidden></div>
+  <div id="ticker" hidden></div>
 
 <script src="vendor/lightweight-charts-5.4.0.standalone.js"></script>
 <script>
@@ -160,7 +170,7 @@
       const a = el("a");
       a.href = it.url; a.target = "_blank"; a.rel = "noopener noreferrer";
       const when = new Date(it.time).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
-      a.append(el("span", "dim", `${when}  ${it.source}`), el("span", "t", it.title_ja || it.title));
+      a.append(el("span", "dim", `${when}  ${it.symbol ? it.symbol + "  " : ""}${it.source}`), el("span", "t", it.title_ja || it.title));
       if (it.title_ja) a.append(el("span", "dim orig", it.title)); // 訳があれば原文を下に小さく
       $("list").append(a);
     }
@@ -208,6 +218,32 @@
     msg("");
   }
 
+  // 主要な銘柄のニュース（銘柄なしの N）。起動時に一覧で出し、ほかの画面では下の電光掲示板に流す
+  const REFRESH_MS = 5 * 60 * 1000; // サーバーのキャッシュが 15 分なので、これより細かくしても変わらない
+  let current = "";
+  function setTicker(items) {
+    const track = el("span", "track");
+    for (let copy = 0; copy < 2; copy++) { // 同じ並びを二つ続けて、切れ目なく回す
+      for (const it of items) {
+        const a = el("a", "", it.title_ja || it.title);
+        a.href = it.url; a.target = "_blank"; a.rel = "noopener noreferrer";
+        track.append(a, el("span", "sep", "◆"));
+      }
+    }
+    track.style.setProperty("--dur", `${Math.max(60, items.length * 12)}s`); // 1 本あたり約 12 秒（スマホの幅で読める速さ）
+    $("ticker").replaceChildren(track);
+    $("ticker").hidden = current === "N" || !items.length;
+  }
+  async function refreshTop() {
+    try {
+      const r = await fetch("api/cmd?q=N");
+      const body = await r.json();
+      if (!r.ok || body.error) return;
+      setTicker(body.data.items);
+      if (current === "N" && $("list").scrollTop === 0) showN(body.data); // 読んでいる途中は動かさない
+    } catch { /* つながらないときは前の見出しのまま */ }
+  }
+
   const history = [];
   let hpos = 0;
 
@@ -221,8 +257,10 @@
       const r = await fetch(`api/cmd?q=${encodeURIComponent(q)}`);
       const body = await r.json().catch(() => ({ error: `サーバーの応答が読めません (${r.status})` }));
       if (!r.ok || body.error) throw new Error(body.error || `エラー ${r.status}`);
+      current = q;
       ({ gp: showGP, n: showN, wei: showWEI, bt: showBT })[body.type](body.data);
-      localStorage.setItem("lastCmd", q);
+      if (q === "N") setTicker(body.data.items);
+      $("ticker").hidden = q === "N" || !$("ticker").childElementCount;
     } catch (e) {
       msg(e.message === "Failed to fetch" ? "サーバーにつながりません" : e.message, true);
     }
@@ -242,9 +280,10 @@
     if (e.key === "/" && document.activeElement !== $("cmd")) { e.preventDefault(); $("cmd").focus(); }
   });
 
-  // ?q=NVDA%20GP で開くとそのコマンドを実行（ブックマーク用）。無ければ前回のコマンド
-  const first = new URLSearchParams(location.search).get("q") || localStorage.getItem("lastCmd");
-  if (first) run(first);
+  // ?q=NVDA%20GP で開くとそのコマンドを実行（ブックマーク用）。無ければ主要な銘柄のニュース
+  const first = new URLSearchParams(location.search).get("q") || "N";
+  run(first).then(() => { if (first.trim().toUpperCase() !== "N") refreshTop(); });
+  setInterval(refreshTop, REFRESH_MS);
   if (!matchMedia("(pointer: coarse)").matches) $("cmd").focus();
 })();
 </script>
