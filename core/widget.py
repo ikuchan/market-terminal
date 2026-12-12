@@ -9,6 +9,7 @@ from datetime import datetime
 import pandas as pd
 
 from .data import NoData, daily
+from .localnews import local
 from .news import top
 from .wei import WORKERS
 
@@ -72,7 +73,14 @@ def widget() -> dict:
         lines = list(ex.map(lambda r: _line(*r), WIDGET_ROWS))
     indices = "\n".join([_header(), *lines])
     try:
-        items = top()["items"][:WIDGET_NEWS]
+        mine = local()[:WIDGET_NEWS]
+    except Exception:
+        logger.exception("地域のニュースが取れないので、市場のニュースだけ出す")
+        mine = []
+    try:
+        # 地域のニュースは日ごと程度で古いので、時刻だけで並べると市場のニュースに押し出される。先に枠を取ってから時刻の順に混ぜる
+        items = top()["items"][: WIDGET_NEWS - len(mine)] + mine
+        items.sort(key=lambda i: i["time"], reverse=True)
         news = "\n".join(f"・{i.get('title_ja') or i['title']}" for i in items)
     except NoData:
         logger.warning("ウィジェットのニュースが取れない")

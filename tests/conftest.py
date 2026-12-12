@@ -36,3 +36,16 @@ def _no_real_haiku_search(monkeypatch):
         raise AssertionError("テストから Yahoo の検索を呼ばない")
 
     monkeypatch.setattr(ask, "_yahoo", no_yahoo)
+
+
+@pytest.fixture(autouse=True)
+def _no_real_local_news(tmp_path, monkeypatch):
+    """地域のニュース：本物の config.local.json を読まず、Google ニュースも呼ばない。"""
+    from core import localnews
+
+    monkeypatch.setattr(localnews, "QUERIES_FILE", tmp_path / "no-config.local.json")
+
+    def no_network(q):
+        raise AssertionError("テストから Google ニュースを呼ばない")
+
+    monkeypatch.setattr(localnews, "_get", no_network)
