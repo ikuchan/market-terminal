@@ -8,7 +8,6 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.widget.RemoteViews
 
 /** ホーム画面のウィジェット。取りに行くのは RefreshJob（ここでは待たない）。 */
@@ -33,7 +32,7 @@ class MktWidget : AppWidgetProvider() {
             val refresh = Intent(context, MktWidget::class.java).setAction(ACTION_REFRESH)
             v.setOnClickPendingIntent(R.id.header,
                 PendingIntent.getBroadcast(context, 0, refresh, PendingIntent.FLAG_IMMUTABLE))
-            val open = Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.TERMINAL_URL))
+            val open = Intent(context, OpenTerminal::class.java)  // 端末をアプリの中で開く
             v.setOnClickPendingIntent(R.id.root,
                 PendingIntent.getActivity(context, 1, open, PendingIntent.FLAG_IMMUTABLE))
             val manager = AppWidgetManager.getInstance(context)

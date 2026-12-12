@@ -2,7 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <application android:label="MKT" android:icon="@drawable/icon" android:allowBackup="false">
-        <activity android:name=".OpenTerminal" android:exported="true" android:theme="@android:style/Theme.NoDisplay">
+        <activity android:name=".OpenTerminal" android:exported="true" android:theme="@android:style/Theme.Material.NoActionBar"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
