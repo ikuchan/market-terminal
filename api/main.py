@@ -20,6 +20,7 @@ from core.data import BadSymbol, NoData
 from core.gp import gp
 from core.news import news, top
 from core.wei import wei
+from core.widget import widget
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(name)s:%(lineno)d - %(message)s")
 
@@ -68,6 +69,15 @@ def cmd(q: str = Query(..., max_length=100)):
     except NoData as e:
         return _error(404, str(e))
     return _error(400, f"知らないコマンドです: {q.strip()!r}。{HELP}")
+
+
+@app.get("/api/widget")
+def widget_text():
+    """Android のウィジェット（KWGT）用。指数と見出しを、そのまま貼れる文字で返す。"""
+    try:
+        return widget()
+    except NoData as e:
+        return _error(404, str(e))
 
 
 app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
