@@ -21,7 +21,6 @@ logger = logging.getLogger(__name__)
 
 QUERIES_FILE = ROOT / "config.local.json"
 URL = "https://news.google.com/rss/search?q={q}+when:7d&hl=ja&gl=JP&ceid=JP:ja"  # 直近 7 日
-PER_QUERY = 4  # ウィジェットに言葉ごとに出す本数（新しいものから）
 LIMIT = 30  # 検索窓から一つの言葉で出す本数
 TIMEOUT = 10  # 秒
 # 見出しではない、宣伝やお知らせのページを出すところ（仮）
@@ -77,7 +76,7 @@ def _about(q: str) -> list[dict]:
 
 
 def local() -> list[dict]:
-    """言葉ごとに新しい PER_QUERY 本。取れなかった言葉は飛ばす。同じ記事は一つにする。"""
+    """全部の言葉の見出し（ウィジェットはここからランダムに選ぶ）。取れなかった言葉は飛ばす。同じ記事は一つにする。"""
     seen, out = set(), []
     for q in queries():
         try:
@@ -85,7 +84,7 @@ def local() -> list[dict]:
         except OSError:
             logger.warning("地域のニュースが取れない", exc_info=True)
             continue
-        for i in items[:PER_QUERY]:
+        for i in items:
             if i["url"] not in seen:
                 seen.add(i["url"])
                 out.append(i)

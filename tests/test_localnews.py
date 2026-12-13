@@ -46,8 +46,7 @@ def test_local_takes_newest_per_query_and_skips_failures(monkeypatch):
         return RSS
 
     monkeypatch.setattr(localnews, "_get", fake_get)
-    monkeypatch.setattr(localnews, "PER_QUERY", 1)
-    assert [i["title"] for i in localnews.local()] == ["電力を確保"]  # 新しい 1 本だけ
+    assert [i["title"] for i in localnews.local()] == ["電力を確保"]  # 見出しにその言葉があるもの全部
 
 
 def test_local_keeps_only_titles_with_the_word(monkeypatch):
@@ -60,17 +59,32 @@ def _item(title, time):
     return {"title": title, "url": f"https://x/{title}", "time": time}
 
 
-def test_widget_mixes_local_news_by_time(monkeypatch):
+def test_widget_puts_random_local_news_on_top(monkeypatch):
     market = [_item(f"M{i}", f"2026-12-12T{i % 24:02d}:00:00Z") for i in range(24)] * 2  # 同じ記事が並んでも数だけ
     market.sort(key=lambda i: i["time"], reverse=True)
-    local = [_item("L1", "2026-12-12T20:30:00Z"), _item("L2", "2026-12-10T08:00:00Z")]
+    local = [_item(f"L{i}", "2026-12-10T08:00:00Z") for i in range(10)]
+    picked = []
+
+    def fake_sample(pool, k):
+        assert pool == local and k == widget.LOCAL_PICK
+        picked.extend(pool[i] for i in (7, 2, 5))
+        return list(picked)
+
     monkeypatch.setattr(widget, "daily", lambda sym: (_ for _ in ()).throw(widget.NoData("x")))
     monkeypatch.setattr(widget, "top", lambda: {"items": market})
     monkeypatch.setattr(widget, "local", lambda: local)
+    monkeypatch.setattr(widget.random, "sample", fake_sample)
     news = widget.widget()["news"].split("\n")
     assert len(news) == widget.WIDGET_NEWS
-    assert "・L1" in news and news[-1] == "・L2"  # 古い地域の見出しも押し出されず、時刻の順に混ざる
-    assert news.index("・M21") < news.index("・L1") < news.index("・M20")  # 20:30 は 21:00 と 20:00 の間
+    assert news[:4] == ["・L7", "・L2", "・L5", "・M23"]  # 地域から選んだ 3 本をいちばん上に、その下は市場の新しい順
+    assert not {"・L0", "・L1"} & set(news)  # 選ばなかった地域の見出しは出さない
+
+
+def test_widget_with_few_local_news(monkeypatch):
+    monkeypatch.setattr(widget, "daily", lambda sym: (_ for _ in ()).throw(widget.NoData("x")))
+    monkeypatch.setattr(widget, "top", lambda: {"items": [_item("M", "2026-12-12T00:00:00Z")]})
+    monkeypatch.setattr(widget, "local", lambda: [_item("L", "2026-12-10T00:00:00Z")])
+    assert widget.widget()["news"] == "・L\n・M"  # 3 本に足りなければ、あるだけ
 
 
 @pytest.mark.parametrize("boom", [OSError, RuntimeError])
