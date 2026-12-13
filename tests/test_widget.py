@@ -61,9 +61,35 @@ def test_widget_survives_news_failure(monkeypatch):
     assert widget.widget()["news"] == "ニュースを取得できず"
 
 
+def test_latest_reuses_the_prepared_widget(monkeypatch):
+    calls = []
+    monkeypatch.setattr(widget, "widget", lambda: calls.append(1) or {"n": len(calls)})
+    monkeypatch.setattr(widget, "_prepared", None)
+    clock = [1000.0]
+    monkeypatch.setattr(widget.time, "monotonic", lambda: clock[0])
+    assert widget.latest() == {"n": 1}  # まだ無ければその場で作る
+    clock[0] += widget.PREPARE_EVERY
+    assert widget.latest() == {"n": 1}  # 裏で作ったものがあれば、すぐ返す（作り直さない）
+    clock[0] += widget.STALE_AFTER
+    assert widget.latest() == {"n": 2}  # 裏の作り直しが止まって古すぎるときだけ、その場で作る
+
+
+def test_prepare_keeps_the_old_one_on_failure(monkeypatch):
+    monkeypatch.setattr(widget, "_prepared", None)
+    monkeypatch.setattr(widget, "widget", lambda: {"n": 1})
+    widget.prepare()
+
+    def boom():
+        raise RuntimeError("x")
+
+    monkeypatch.setattr(widget, "widget", boom)
+    widget.prepare()  # 例外を外に出さない（裏の繰り返しを止めない）
+    assert widget.latest() == {"n": 1}
+
+
 def test_api_widget(monkeypatch):
     from api import main
 
-    monkeypatch.setattr(main, "widget", lambda: {"indices": "x", "news": "y", "updated": "z"})
+    monkeypatch.setattr(main, "latest", lambda: {"indices": "x", "news": "y", "updated": "z"})
     r = TestClient(main.app).get("/api/widget")
     assert r.status_code == 200 and r.json() == {"indices": "x", "news": "y", "updated": "z"}

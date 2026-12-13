@@ -23,7 +23,7 @@ from core.localnews import local_news, matching
 from core.news import news, top
 from core.search import VERBS, search
 from core.wei import wei
-from core.widget import widget
+from core.widget import keep_prepared, latest
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(name)s:%(lineno)d - %(message)s")
 
@@ -41,6 +41,7 @@ async def lifespan(app: FastAPI):
     from core.bt import warm_up
 
     threading.Thread(target=warm_up, name="bt-warm-up", daemon=True).start()  # 待ち受けは止めずに裏で
+    threading.Thread(target=keep_prepared, name="widget-prepare", daemon=True).start()  # スマホを待たせない
     yield
 
 
@@ -108,7 +109,7 @@ def suggest(q: str = Query("", max_length=100)):
 def widget_text():
     """Android のウィジェット（KWGT）用。指数と見出しを、そのまま貼れる文字で返す。"""
     try:
-        return widget()
+        return latest()
     except NoData as e:
         return _error(404, str(e))
 

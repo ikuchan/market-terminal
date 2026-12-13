@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import logging
+import threading
+import time
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
@@ -24,6 +26,9 @@ YIELDS = {"^TNX", "JGB10"}  # 利回り。値は %、比べた値は bp（0.01%�
 PERIODS = (("1D", None), ("1M", pd.DateOffset(months=1)), ("3M", pd.DateOffset(months=3)), ("1Y", pd.DateOffset(years=1)))
 WIDGET_NEWS = 30  # 載せる見出しの数（ウィジェットの中でスクロールする）
 NAME_WIDTH, VALUE_WIDTH, CHANGE_WIDTH = 6, 9, 7  # 等幅で桁をそろえる幅（全角は 2 と数える）
+# スマホは 8 秒しか待てないのに、久しぶりに作ると取得と翻訳で 20 秒かかることがある。サーバーが裏で作っておく（2026-12-14 本人の承認）
+PREPARE_EVERY = 10 * 60  # 秒。裏で作り直す間隔
+STALE_AFTER = 30 * 60  # 秒。裏の作り直しが止まり、これより古ければ、その場で作る
 
 
 def _width(s: str) -> int:
@@ -87,3 +92,39 @@ def widget() -> dict:
         logger.warning("ウィジェットのニュースが取れない")
         news, links = "ニュースを取得できず", []
     return {"indices": indices, "news": news, "links": links, "updated": datetime.now().strftime("%m/%d %H:%M")}
+
+
+_prepared: tuple[float, dict] | None = None  # （作った時刻、中身）
+_prepare_lock = threading.Lock()
+
+
+def prepare() -> None:
+    """中身を作って覚えておく。失敗しても前のものを残し、例外は出さない（裏の繰り返しを止めない）。"""
+    global _prepared
+    with _prepare_lock:  # 裏とその場で同時に作らない
+        t0 = time.monotonic()
+        try:
+            d = widget()
+        except Exception:
+            logger.exception("ウィジェットの中身を作れない。前のものを残す")
+            return
+        _prepared = (time.monotonic(), d)
+        logger.info("ウィジェットの中身を作った（%.1f 秒）", time.monotonic() - t0)
+
+
+def latest() -> dict:
+    """覚えている中身。まだ無いか、古すぎればその場で作る。"""
+    p = _prepared
+    if p is None or time.monotonic() - p[0] > STALE_AFTER:
+        prepare()
+        p = _prepared
+    if p is None:
+        raise NoData("ウィジェットの中身を作れません")
+    return p[1]
+
+
+def keep_prepared() -> None:
+    """裏のスレッドで回す：PREPARE_EVERY ごとに作り直す。"""
+    while True:
+        prepare()
+        time.sleep(PREPARE_EVERY)

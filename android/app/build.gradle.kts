@@ -11,7 +11,7 @@ android {
     namespace = "mkt.widget"
     compileSdk = 36
     defaultConfig {
-        applicationId = "mkt.widget"; minSdk = 31; targetSdk = 36; versionCode = 8; versionName = "0.8"
+        applicationId = "mkt.widget"; minSdk = 31; targetSdk = 36; versionCode = 9; versionName = "0.9"
         buildConfigField("String", "TERMINAL_URL", "\"$terminalUrl\"")
     }
     buildFeatures { buildConfig = true }

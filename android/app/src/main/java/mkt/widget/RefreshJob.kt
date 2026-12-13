@@ -24,7 +24,7 @@ object Refresher {
 
     private fun fetch(readTimeoutMs: Int): Shown {
         val c = URL(BuildConfig.TERMINAL_URL.trimEnd('/') + "/api/widget").openConnection() as HttpURLConnection
-        c.connectTimeout = 8_000
+        c.connectTimeout = RefreshJob.CONNECT_TIMEOUT_MS
         c.readTimeout = readTimeoutMs
         try {
             check(c.responseCode == 200) { "HTTP ${c.responseCode}" }
@@ -37,11 +37,11 @@ object Refresher {
     }
 }
 
-/** 30 分ごとの更新の控え。Android が後回しにすることがあるので、押したときと置いたときは MktWidget がその場で取りに行く。 */
+/** 取りに行く仕事。押したとき・置いたとき・30 分ごとの更新で MktWidget が予約する。 */
 class RefreshJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         Thread {
-            Refresher.run(this, 40_000)  // 冷えたサーバーは指数・ニュース・翻訳を取りに行くので長めに
+            Refresher.run(this, READ_TIMEOUT_MS)
             jobFinished(params, false)
         }.start()
         return true
@@ -50,6 +50,10 @@ class RefreshJob : JobService() {
     override fun onStopJob(params: JobParameters) = false
 
     companion object {
+        // 急ぎの仕事は少なくとも 1 分動けるので、その中に収める。サーバーは裏で中身を作っておくのでふだんは 1 秒以内。
+        // 久しぶりに Tailscale がつながるときや、サーバーを立て直した直後のために長めに待つ（2026-12-14 本人の希望）
+        const val CONNECT_TIMEOUT_MS = 10_000
+        const val READ_TIMEOUT_MS = 45_000
         fun schedule(c: Context) { scheduler(c).schedule(jobInfo(c)) }
     }
 }

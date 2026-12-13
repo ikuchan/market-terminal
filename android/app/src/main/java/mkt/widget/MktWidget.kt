@@ -21,21 +21,13 @@ class MktWidget : AppWidgetProvider() {
         if (intent.action == ACTION_REFRESH) refreshNow(context) else super.onReceive(context, intent)
     }
 
-    /** その場で取りに行く（受け取りの持ち時間は約 10 秒なので 8 秒まで）。間に合わなければ控えの仕事に回す。 */
+    /** 取りに行く。受け取りの持ち時間は約 10 秒しかないので、ここでは待たず急ぎの仕事（RefreshJob）に回す。 */
     private fun refreshNow(context: Context) {
-        val pending = goAsync()
         // 押したことが分かるように、取り終わって描き直すまで「更新中…」にする
         val busy = RemoteViews(context.packageName, R.layout.widget).apply { setTextViewText(R.id.refresh, "更新中…") }
         val manager = AppWidgetManager.getInstance(context)
         manager.partiallyUpdateAppWidget(manager.getAppWidgetIds(ComponentName(context, MktWidget::class.java)), busy)
-        Thread {
-            try {
-                Refresher.run(context, 8_000)
-                if (Store.load(context)?.stale != false) RefreshJob.schedule(context)
-            } finally {
-                pending.finish()
-            }
-        }.start()
+        RefreshJob.schedule(context)
     }
 
     companion object {
@@ -90,6 +82,7 @@ object Store {
 
 internal fun scheduler(c: Context) = c.getSystemService(JobScheduler::class.java)
 
+// 急ぎの仕事：Android が待たせずに回し、少なくとも 1 分は動ける（取りに行くのに時間がかかっても待てる）
 internal fun jobInfo(c: Context): JobInfo =
     JobInfo.Builder(1, ComponentName(c, RefreshJob::class.java))
-        .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).build()
+        .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setExpedited(true).build()
