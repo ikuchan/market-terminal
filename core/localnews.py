@@ -24,7 +24,7 @@ URL = "https://news.google.com/rss/search?q={q}+when:7d&hl=ja&gl=JP&ceid=JP:ja" 
 LIMIT = 30  # 検索窓から一つの言葉で出す本数
 TIMEOUT = 10  # 秒
 # 見出しではない、宣伝やお知らせのページを出すところ（仮）
-EXCLUDE_SOURCES = {"tenki.jp", "中古車のガリバー", "選挙ドットコム"}
+EXCLUDE_SOURCES = {"tenki.jp", "中古車のガリバー", "選挙ドットコム", "Yahoo!ファイナンス", "Howl.Link"}
 
 
 def queries() -> list[str]:
@@ -87,7 +87,7 @@ def local() -> list[dict]:
         for i in items:
             if i["url"] not in seen:
                 seen.add(i["url"])
-                out.append(i)
+                out.append(i | {"q": q})  # どの言葉の見出しか（ウィジェットが言葉ごとに選ぶ）
     return out
 
 

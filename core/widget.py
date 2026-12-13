@@ -26,7 +26,7 @@ YIELDS = {"^TNX", "JGB10"}  # 利回り。値は %、比べた値は bp（0.01%�
 # 見出しは半角（スマホの等幅の字では、全角が半角 2 文字分にならず列がずれる）
 PERIODS = (("1D", None), ("1M", pd.DateOffset(months=1)), ("3M", pd.DateOffset(months=3)), ("1Y", pd.DateOffset(years=1)))
 WIDGET_NEWS = 30  # 載せる見出しの数（ウィジェットの中でスクロールする）
-LOCAL_PICK = 3  # 地域のニュース（直近 7 日）からランダムに選んで、いちばん上に出す数（2026-12-14 本人の希望）。選び直すのは中身を作り直すとき
+LOCAL_PICK = 3  # 地域のニュース（直近 7 日）からランダムに選んで、いちばん上に出す数。言葉ごとに少なくとも 1 本（2026-12-14 本人の希望）。選び直すのは中身を作り直すとき
 NAME_WIDTH, VALUE_WIDTH, CHANGE_WIDTH = 6, 9, 7  # 等幅で桁をそろえる幅（全角は 2 と数える）
 # スマホは 8 秒しか待てないのに、久しぶりに作ると取得と翻訳で 20 秒かかることがある。サーバーが裏で作っておく（2026-12-14 本人の承認）
 PREPARE_EVERY = 10 * 60  # 秒。裏で作り直す間隔
@@ -75,19 +75,31 @@ def _header() -> str:
     return " " * (NAME_WIDTH + 2) + _rjust("LAST", VALUE_WIDTH) + "".join(_rjust(h, CHANGE_WIDTH) for h, _ in PERIODS)
 
 
+def _pick_local(pool: list[dict]) -> list[dict]:
+    """言葉ごとにランダムに 1 本ずつ、足りない分は残りからランダムに。合わせて LOCAL_PICK 本まで。"""
+    groups: dict[str, list[dict]] = {}
+    for i in pool:
+        groups.setdefault(i.get("q", ""), []).append(i)
+    mine = [random.choice(g) for g in groups.values()][:LOCAL_PICK]
+    rest = [i for i in pool if i not in mine]
+    return mine + random.sample(rest, min(LOCAL_PICK - len(mine), len(rest)))
+
+
 def widget() -> dict:
     with ThreadPoolExecutor(max_workers=WORKERS) as ex:
         lines = list(ex.map(lambda r: _line(*r), WIDGET_ROWS))
     indices = "\n".join([_header(), *lines])
     try:
         pool = local()
-        mine = random.sample(pool, min(LOCAL_PICK, len(pool)))
     except Exception:
         logger.exception("地域のニュースが取れないので、市場のニュースだけ出す")
-        mine = []
+        pool = []
+    mine = _pick_local(pool)
+    rest = [i for i in pool if i not in mine]
     try:
-        # 地域から選んだ見出しをいちばん上に、その下に市場の見出しを新しい順に
-        items = mine + top()["items"][: WIDGET_NEWS - len(mine)]
+        # 選んだ地域の見出しをいちばん上に。その下は市場と残りの地域の見出しを新しい順に（新しければ地域のものも入る）
+        below = sorted(top()["items"] + rest, key=lambda i: i["time"], reverse=True)
+        items = mine + below[: WIDGET_NEWS - len(mine)]
         news = "\n".join("・" + " ".join((i.get("title_ja") or i["title"]).split()) for i in items)  # 改行が混じると links とずれる
         links = [i["url"] for i in items]  # 見出しと同じ順。押したら記事を開く（アプリ 0.7 から）
     except NoData:

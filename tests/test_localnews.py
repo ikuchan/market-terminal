@@ -62,22 +62,19 @@ def _item(title, time):
 def test_widget_puts_random_local_news_on_top(monkeypatch):
     market = [_item(f"M{i}", f"2026-12-12T{i % 24:02d}:00:00Z") for i in range(24)] * 2  # 同じ記事が並んでも数だけ
     market.sort(key=lambda i: i["time"], reverse=True)
-    local = [_item(f"L{i}", "2026-12-10T08:00:00Z") for i in range(10)]
-    picked = []
-
-    def fake_sample(pool, k):
-        assert pool == local and k == widget.LOCAL_PICK
-        picked.extend(pool[i] for i in (7, 2, 5))
-        return list(picked)
-
+    a = [_item(f"A{i}", f"2026-12-1{i}T08:00:00Z") | {"q": "A"} for i in range(3)]  # 言葉 A の見出し（A2 が 12 日で新しい）
+    b = [_item("B0", "2026-12-12T20:30:00Z") | {"q": "B"}, _item("B1", "2026-12-09T08:00:00Z") | {"q": "B"}]
     monkeypatch.setattr(widget, "daily", lambda sym: (_ for _ in ()).throw(widget.NoData("x")))
     monkeypatch.setattr(widget, "top", lambda: {"items": market})
-    monkeypatch.setattr(widget, "local", lambda: local)
-    monkeypatch.setattr(widget.random, "sample", fake_sample)
+    monkeypatch.setattr(widget, "local", lambda: a + b)
+    monkeypatch.setattr(widget.random, "choice", lambda g: g[-1])  # ランダムの代わりに、決まったものを選ぶ
+    monkeypatch.setattr(widget.random, "sample", lambda pool, k: pool[:k])
     news = widget.widget()["news"].split("\n")
     assert len(news) == widget.WIDGET_NEWS
-    assert news[:4] == ["・L7", "・L2", "・L5", "・M23"]  # 地域から選んだ 3 本をいちばん上に、その下は市場の新しい順
-    assert not {"・L0", "・L1"} & set(news)  # 選ばなかった地域の見出しは出さない
+    # 言葉ごとに 1 本ずつ（A2・B1）、残りの 1 本は残りから（A0）。いちばん上に
+    assert news[:3] == ["・A2", "・B1", "・A0"]
+    # その下は市場と残りの地域を新しい順に。B0（12 日 20:30）は新しいので入り、A1（11 日）は古いので入らない
+    assert news.index("・M21") < news.index("・B0") < news.index("・M20") and "・A1" not in news
 
 
 def test_widget_with_few_local_news(monkeypatch):
