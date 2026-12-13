@@ -1,11 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 黒地に琥珀色（market-terminal の画面と同じ）。上の行を押すと取り直し、数字や見出しを押すと端末を開く -->
+<!-- 黒地に琥珀色（market-terminal の画面と同じ）。更新ボタンで取り直し、数字を押すと端末、見出しを押すと記事を開く -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical" android:background="#000000" android:padding="10dp">
-    <TextView android:id="@+id/header" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:textColor="#FFB000" android:textStyle="bold" android:textSize="13sp" android:fontFamily="monospace"
-        android:paddingBottom="6dp" android:text="MKT  ↻" />
+    <!-- 上の行：左に更新時刻、右に更新ボタン（押せると分かるよう枠付き。指で押しやすいよう高さ 40dp） -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginBottom="6dp">
+        <TextView android:id="@+id/header" android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:textColor="#FFB000" android:textStyle="bold" android:textSize="13sp"
+            android:fontFamily="monospace" android:text="MKT" />
+        <TextView android:id="@+id/refresh" android:layout_width="wrap_content" android:layout_height="40dp"
+            android:minWidth="88dp" android:gravity="center" android:paddingStart="14dp" android:paddingEnd="14dp"
+            android:background="@drawable/refresh_button" android:textColor="#FFB000" android:textStyle="bold"
+            android:textSize="14sp" android:text="↻ 更新" />
+    </LinearLayout>
     <!-- 数字は 8 行（見出し＋7）× 半角 45 文字。4 マスの幅に収まるよう 11sp -->
     <TextView android:id="@+id/indices" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:textColor="#FFB000" android:textSize="11sp" android:fontFamily="monospace" android:lineSpacingExtra="2dp"

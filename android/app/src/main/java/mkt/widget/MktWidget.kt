@@ -24,6 +24,10 @@ class MktWidget : AppWidgetProvider() {
     /** その場で取りに行く（受け取りの持ち時間は約 10 秒なので 8 秒まで）。間に合わなければ控えの仕事に回す。 */
     private fun refreshNow(context: Context) {
         val pending = goAsync()
+        // 押したことが分かるように、取り終わって描き直すまで「更新中…」にする
+        val busy = RemoteViews(context.packageName, R.layout.widget).apply { setTextViewText(R.id.refresh, "更新中…") }
+        val manager = AppWidgetManager.getInstance(context)
+        manager.partiallyUpdateAppWidget(manager.getAppWidgetIds(ComponentName(context, MktWidget::class.java)), busy)
         Thread {
             try {
                 Refresher.run(context, 8_000)
@@ -36,10 +40,12 @@ class MktWidget : AppWidgetProvider() {
 
     companion object {
         const val ACTION_REFRESH = "mkt.widget.REFRESH"
+        const val REFRESH_LABEL = "↻ 更新"
 
         fun draw(context: Context, s: Shown?, error: String? = null) {
             val v = RemoteViews(context.packageName, R.layout.widget)
-            v.setTextViewText(R.id.header, (if (s == null) "MKT" else header(s)) + "  ↻")
+            v.setTextViewText(R.id.header, if (s == null) "MKT" else header(s))
+            v.setTextViewText(R.id.refresh, REFRESH_LABEL)
             v.setTextViewText(R.id.indices, s?.indices ?: "")
             val lines = RemoteViews.RemoteCollectionItems.Builder()
             newsLines(s, error).forEachIndexed { i, text ->
@@ -53,7 +59,7 @@ class MktWidget : AppWidgetProvider() {
             }
             v.setRemoteAdapter(R.id.news, lines.build())
             val refresh = Intent(context, MktWidget::class.java).setAction(ACTION_REFRESH)
-            v.setOnClickPendingIntent(R.id.header,
+            v.setOnClickPendingIntent(R.id.refresh,
                 PendingIntent.getBroadcast(context, 0, refresh, PendingIntent.FLAG_IMMUTABLE))
             val open = Intent(context, OpenTerminal::class.java)  // 端末をアプリの中で開く
             v.setOnClickPendingIntent(R.id.root,
