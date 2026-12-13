@@ -93,3 +93,20 @@ def test_api_widget(monkeypatch):
     monkeypatch.setattr(main, "latest", lambda: {"indices": "x", "news": "y", "updated": "z"})
     r = TestClient(main.app).get("/api/widget")
     assert r.status_code == 200 and r.json() == {"indices": "x", "news": "y", "updated": "z"}
+
+
+def test_widget_keeps_last_good_values_on_failure(monkeypatch):
+    """ネットが一時的に切れても、前に取れた値と見出しを出し続ける（全部「取得できず」にしない）。"""
+    monkeypatch.setattr(widget, "daily", lambda sym: _closes(FULL))
+    monkeypatch.setattr(widget, "local", list)
+    monkeypatch.setattr(widget, "top", lambda: {"items": [{"title": "T", "url": "https://x", "time": "2026-12-12T00:00:00Z"}]})
+    good = widget.widget()
+
+    def boom(*a):
+        raise NoData("取れない")
+
+    monkeypatch.setattr(widget, "daily", boom)
+    monkeypatch.setattr(widget, "top", boom)
+    d = widget.widget()
+    assert d["indices"] == good["indices"] and "取得できず" not in d["indices"]
+    assert d["news"] == "・T" and d["links"] == ["https://x"]

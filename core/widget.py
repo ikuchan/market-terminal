@@ -58,17 +58,23 @@ def _change(last: float, ref: float | None, yields: bool) -> str:
     return f"{(last / ref - 1) * 100:+.1f}%"
 
 
+# 前に取れた行と見出し（記号 → 行、"news" → (見出し, リンク)）。ネットが一時的に切れても全部「取得できず」にしない
+_last_good: dict = {}
+
+
 def _line(name: str, sym: str) -> str:
     head = name + " " * (NAME_WIDTH - _width(name)) + "  "
     try:
         close = daily(sym)["close"].dropna()
     except NoData:
-        return head + "取得できず"
+        logger.warning("ウィジェットの %s が取れない。前に取れた値があれば出す", sym)
+        return _last_good.get(sym, head + "取得できず")
     last = float(close.iloc[-1])
     yields = sym in YIELDS
     value = f"{last:.3f}%" if yields else f"{last:,.2f}"
     changes = "".join(_rjust(_change(last, _ref(close, off), yields), CHANGE_WIDTH) for _, off in PERIODS)
-    return head + _rjust(value, VALUE_WIDTH) + changes
+    _last_good[sym] = line = head + _rjust(value, VALUE_WIDTH) + changes
+    return line
 
 
 def _header() -> str:
@@ -102,9 +108,10 @@ def widget() -> dict:
         items = mine + below[: WIDGET_NEWS - len(mine)]
         news = "\n".join("・" + " ".join((i.get("title_ja") or i["title"]).split()) for i in items)  # 改行が混じると links とずれる
         links = [i["url"] for i in items]  # 見出しと同じ順。押したら記事を開く（アプリ 0.7 から）
+        _last_good["news"] = (news, links)
     except NoData:
-        logger.warning("ウィジェットのニュースが取れない")
-        news, links = "ニュースを取得できず", []
+        logger.warning("ウィジェットのニュースが取れない。前に取れた見出しがあれば出す")
+        news, links = _last_good.get("news", ("ニュースを取得できず", []))
     return {"indices": indices, "news": news, "links": links, "updated": datetime.now().strftime("%m/%d %H:%M")}
 
 

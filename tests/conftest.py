@@ -49,3 +49,11 @@ def _no_real_local_news(tmp_path, monkeypatch):
         raise AssertionError("テストから Google ニュースを呼ばない")
 
     monkeypatch.setattr(localnews, "_get", no_network)
+
+
+@pytest.fixture(autouse=True)
+def _fresh_widget_memory(monkeypatch):
+    """ウィジェットが覚えている「前に取れた値」をテストごとに空にする。"""
+    from core import widget
+
+    monkeypatch.setattr(widget, "_last_good", {})
