@@ -201,7 +201,8 @@
       if (it.title_ja) a.append(el("span", "dim orig", it.title)); // 訳があれば原文を下に小さく
       $("list").append(a);
     }
-    msg(d.items.some((it) => it.title_ja) ? "" : "翻訳なし（Claude の認証が無いか、失敗した）");
+    const untranslated = d.items.some((it) => !it.title_ja && !/[\u3040-\u30ff\u4e00-\u9fff]/.test(it.title)); // 地域のニュースはもとから日本語
+    msg(untranslated ? "翻訳なし（Claude の認証が無いか、失敗した）" : "");
   }
 
   function showBT(d) {
@@ -321,7 +322,7 @@
       const r = await fetch(`api/suggest?q=${encodeURIComponent(q)}`);
       const d = await r.json();
       if (seq !== sugSeq) return; // 古い問い合わせの答えは捨てる
-      const rows = d.results.map((it) => sugRow(`${it.symbol} GP`, [el("span", "", it.name), el("span", "dim", it.symbol), el("span", "dim kind", it.kind)]));
+      const rows = d.results.map((it) => sugRow(it.cmd || `${it.symbol} GP`, [el("span", "", it.name), el("span", "dim", it.symbol), el("span", "dim kind", it.kind)]));
       if (d.ask) rows.push(sugRow(q, [el("span", "", `「${q}」を Haiku に聞く`), el("span", "dim kind", "Enter")]));
       $("suggest").replaceChildren(...rows);
       $("suggest").hidden = !rows.length;

@@ -45,7 +45,10 @@ class MktWidget : AppWidgetProvider() {
             newsLines(s, error).forEachIndexed { i, text ->
                 val line = RemoteViews(context.packageName, R.layout.widget_news_item)
                 line.setTextViewText(R.id.line, text)
-                line.setOnClickFillInIntent(R.id.line, Intent())  // 一覧の中は root の押下が届かないので、行ごとに
+                // 一覧の中は root の押下が届かないので、行ごとに。リンクがあれば記事を、無ければ端末を開く
+                val fill = Intent()
+                newsLink(s, i)?.let { fill.putExtra(OpenTerminal.EXTRA_URL, it) }
+                line.setOnClickFillInIntent(R.id.line, fill)
                 lines.addItem(i.toLong(), line)
             }
             v.setRemoteAdapter(R.id.news, lines.build())
@@ -69,12 +72,13 @@ object Store {
     fun load(c: Context): Shown? {
         val p = c.getSharedPreferences(NAME, Context.MODE_PRIVATE)
         val indices = p.getString("indices", null) ?: return null
-        return Shown(indices, p.getString("news", "")!!, p.getString("updated", "")!!, p.getBoolean("stale", false))
+        val links = p.getString("links", "")!!.lines().filter { it.isNotEmpty() }
+        return Shown(indices, p.getString("news", "")!!, p.getString("updated", "")!!, p.getBoolean("stale", false), links)
     }
     fun save(c: Context, s: Shown) {
         c.getSharedPreferences(NAME, Context.MODE_PRIVATE).edit()
             .putString("indices", s.indices).putString("news", s.news).putString("updated", s.updated)
-            .putBoolean("stale", s.stale).apply()
+            .putBoolean("stale", s.stale).putString("links", s.links.joinToString("\n")).apply()
     }
 }
 

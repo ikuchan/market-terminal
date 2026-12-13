@@ -20,6 +20,13 @@ class OpenTerminal : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // ウィジェットの見出しから：記事をブラウザで開いて、ここは閉じる
+        val article = intent.getStringExtra(EXTRA_URL)
+        if (savedInstanceState == null && article != null && (article.startsWith("https://") || article.startsWith("http://"))) {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(article)))
+            finish()
+            return
+        }
         val home = Uri.parse(BuildConfig.TERMINAL_URL)
         web = WebView(this).apply {
             setBackgroundColor(Color.BLACK)
@@ -56,5 +63,9 @@ class OpenTerminal : Activity() {
     @Deprecated("戻るボタンで、端末の中の前の画面へ")
     override fun onBackPressed() {
         if (web.canGoBack()) web.goBack() else super.onBackPressed()
+    }
+
+    companion object {
+        const val EXTRA_URL = "mkt.widget.URL"
     }
 }

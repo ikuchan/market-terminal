@@ -29,7 +29,8 @@ object Refresher {
         try {
             check(c.responseCode == 200) { "HTTP ${c.responseCode}" }
             val j = JSONObject(c.inputStream.bufferedReader().readText())
-            return Shown(j.getString("indices"), j.getString("news"), j.getString("updated"))
+            val links = j.optJSONArray("links")?.let { a -> List(a.length()) { a.optString(it) } } ?: emptyList()
+            return Shown(j.getString("indices"), j.getString("news"), j.getString("updated"), links = links)
         } finally {
             c.disconnect()
         }

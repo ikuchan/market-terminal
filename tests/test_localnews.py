@@ -2,6 +2,7 @@
 import json
 
 import pytest
+from fastapi.testclient import TestClient
 
 from core import localnews, widget
 
@@ -81,3 +82,41 @@ def test_widget_survives_local_failure(monkeypatch, boom):
     monkeypatch.setattr(widget, "top", lambda: {"items": [_item("M", "2026-12-12T00:00:00Z")]})
     monkeypatch.setattr(widget, "local", fail)
     assert widget.widget()["news"] == "・M"
+
+
+def test_widget_returns_links_in_the_same_order(monkeypatch):
+    monkeypatch.setattr(widget, "daily", lambda sym: (_ for _ in ()).throw(widget.NoData("x")))
+    monkeypatch.setattr(widget, "top", lambda: {"items": [_item("M", "2026-12-12T00:00:00Z")]})
+    monkeypatch.setattr(widget, "local", lambda: [_item("L", "2026-12-12T01:00:00Z") | {"title": "L\nL"}])
+    d = widget.widget()
+    assert d["news"] == "・L L\n・M" and d["links"] == ["https://x/L", "https://x/M"]  # 見出しの中の改行で行がずれない
+
+
+def test_local_news_for_one_word(monkeypatch):
+    monkeypatch.setattr(localnews, "_get", lambda q: RSS)
+    d = localnews.local_news("を")
+    assert d["symbol"] == "を" and [i["title"] for i in d["items"]] == ["電力を確保"]
+    with pytest.raises(localnews.NoData):
+        localnews.local_news("見出しに無い言葉")
+
+
+def test_matching_words_fold_kana(monkeypatch):
+    monkeypatch.setattr(localnews, "queries", lambda: ["ダナン", "府中"])
+    assert localnews.matching("だな") == ["ダナン"]  # 打っている途中・ひらがなでも
+    assert localnews.matching("府中市") == ["府中"]  # 言葉を含む入力でも
+    assert localnews.matching("") == [] and localnews.matching("NVDA") == []
+    assert localnews.matching("だな", whole=True) == []  # 確定（Enter）は言葉がまるごと入っているときだけ
+    assert localnews.matching("府中市", whole=True) == ["府中"]
+
+
+def test_cmd_and_suggest_use_local_words(monkeypatch):
+    from api import main
+
+    monkeypatch.setattr(localnews, "queries", lambda: ["ダナン"])
+    monkeypatch.setattr(localnews, "_get", lambda q: RSS.replace("開業", "ダナン"))
+    c = TestClient(main.app)
+    r = c.get("/api/cmd", params={"q": "だなん"})
+    assert r.status_code == 200 and r.json()["type"] == "n"
+    assert [i["title"] for i in r.json()["data"]["items"]] == ["パークハイアットがダナン"]
+    s = c.get("/api/suggest", params={"q": "ダ"}).json()
+    assert s["results"][0] == {"kind": "地域のニュース", "name": "ダナン", "symbol": "", "cmd": "ダナン"}

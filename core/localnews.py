@@ -14,13 +14,15 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from email.utils import parsedate_to_datetime
 
-from .data import ROOT, cached
+from .data import ROOT, NoData, cached
+from .search import _fold
 
 logger = logging.getLogger(__name__)
 
 QUERIES_FILE = ROOT / "config.local.json"
 URL = "https://news.google.com/rss/search?q={q}+when:7d&hl=ja&gl=JP&ceid=JP:ja"  # 直近 7 日
-PER_QUERY = 4  # 言葉ごとに出す本数（新しいものから）
+PER_QUERY = 4  # ウィジェットに言葉ごとに出す本数（新しいものから）
+LIMIT = 30  # 検索窓から一つの言葉で出す本数
 TIMEOUT = 10  # 秒
 # 見出しではない、宣伝やお知らせのページを出すところ（仮）
 EXCLUDE_SOURCES = {"tenki.jp", "中古車のガリバー", "選挙ドットコム"}
@@ -64,21 +66,46 @@ def parse(text: str) -> list[dict]:
     return sorted(items, key=lambda i: i["time"], reverse=True)
 
 
+def _about(q: str) -> list[dict]:
+    """その言葉の見出し（新しい順）。Google は本文にしか出てこない記事も返し、それは関係の薄いものが多いので、
+    見出しにその言葉があるものだけ。取れなければ OSError。"""
+    key = hashlib.sha1(q.encode()).hexdigest()[:10]  # 言葉そのものはファイル名にもログにも出さない
+    t0 = time.monotonic()
+    items = cached(f"localnews_{key}", lambda: parse(_get(q)))
+    logger.debug("地域のニュース %s：%d 本（%.1f 秒）", key, len(items), time.monotonic() - t0)
+    return [i for i in items if q in i["title"]]
+
+
 def local() -> list[dict]:
     """言葉ごとに新しい PER_QUERY 本。取れなかった言葉は飛ばす。同じ記事は一つにする。"""
     seen, out = set(), []
     for q in queries():
-        key = hashlib.sha1(q.encode()).hexdigest()[:10]  # 言葉そのものはファイル名にもログにも出さない
-        t0 = time.monotonic()
         try:
-            items = cached(f"localnews_{key}", lambda q=q: parse(_get(q)))
+            items = _about(q)
         except OSError:
-            logger.warning("地域のニュースが取れない（%s）", key, exc_info=True)
+            logger.warning("地域のニュースが取れない", exc_info=True)
             continue
-        logger.debug("地域のニュース %s：%d 本（%.1f 秒）", key, len(items), time.monotonic() - t0)
-        # Google は本文にしか出てこない記事も返し、それは関係の薄いものが多いので、見出しにその言葉があるものだけ
-        for i in [i for i in items if q in i["title"]][:PER_QUERY]:
+        for i in items[:PER_QUERY]:
             if i["url"] not in seen:
                 seen.add(i["url"])
                 out.append(i)
     return out
+
+
+def local_news(q: str) -> dict:
+    """検索窓から：その言葉のニュースの一覧（N と同じ形）。"""
+    try:
+        items = _about(q)[:LIMIT]
+    except OSError as e:
+        raise NoData(f"{q} のニュースが取れません") from e
+    if not items:
+        raise NoData(f"{q} のニュースがありません（直近 7 日）")
+    return {"symbol": q, "items": items}
+
+
+def matching(q: str, whole: bool = False) -> list[str]:
+    """打った文字に当たる地域の言葉（ひらがな・「〜市」まで含めた入力でも）。whole=False なら打っている途中でも。"""
+    f = _fold(q.strip())
+    if not f:
+        return []
+    return [w for w in queries() if _fold(w) in f or (not whole and f in _fold(w))]

@@ -81,8 +81,9 @@ def widget() -> dict:
         # 地域のニュースは日ごと程度で古いので、時刻だけで並べると市場のニュースに押し出される。先に枠を取ってから時刻の順に混ぜる
         items = top()["items"][: WIDGET_NEWS - len(mine)] + mine
         items.sort(key=lambda i: i["time"], reverse=True)
-        news = "\n".join(f"・{i.get('title_ja') or i['title']}" for i in items)
+        news = "\n".join("・" + " ".join((i.get("title_ja") or i["title"]).split()) for i in items)  # 改行が混じると links とずれる
+        links = [i["url"] for i in items]  # 見出しと同じ順。押したら記事を開く（アプリ 0.7 から）
     except NoData:
         logger.warning("ウィジェットのニュースが取れない")
-        news = "ニュースを取得できず"
-    return {"indices": indices, "news": news, "updated": datetime.now().strftime("%m/%d %H:%M")}
+        news, links = "ニュースを取得できず", []
+    return {"indices": indices, "news": news, "links": links, "updated": datetime.now().strftime("%m/%d %H:%M")}

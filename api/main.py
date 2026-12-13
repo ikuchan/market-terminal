@@ -19,6 +19,7 @@ from core.ask import ask
 from core.bt import BadRule, backtest
 from core.data import BadSymbol, NoData
 from core.gp import gp
+from core.localnews import local_news, matching
 from core.news import news, top
 from core.search import VERBS, search
 from core.wei import wei
@@ -70,6 +71,11 @@ def cmd(q: str = Query(..., max_length=100)):
         return _error(400, str(e))
     except NoData as e:
         return _error(404, str(e))
+    if words := matching(q, whole=True):  # 地域のニュースの言葉（config.local.json）なら、そのニュース
+        try:
+            return {"type": "n", "data": local_news(words[0])}
+        except NoData as e:
+            return _error(404, str(e))
     found = search(q)  # コマンドに当たらなければ、名前や記号で探す
     if found["results"]:
         return {"type": "search", "data": found}
@@ -93,7 +99,8 @@ def _askable(q: str) -> bool:
 @app.get("/api/suggest")
 def suggest(q: str = Query("", max_length=100)):
     """打っている途中の候補（一覧だけ。外には聞かない）。一覧に無ければ ask=True（Enter で Haiku に聞ける）。"""
-    results = search(q)["results"][:SUGGEST_LIMIT]
+    mine = [{"kind": "地域のニュース", "name": w, "symbol": "", "cmd": w} for w in matching(q)]
+    results = (mine + search(q)["results"])[:SUGGEST_LIMIT]
     return {"results": results, "ask": not results and _askable(q)}
 
 

@@ -1,7 +1,10 @@
 package mkt.widget
 
 /** ウィジェットに出す中身。サーバーの /api/widget の文字をそのまま持つ。 */
-data class Shown(val indices: String, val news: String, val updated: String, val stale: Boolean = false)
+data class Shown(
+    val indices: String, val news: String, val updated: String, val stale: Boolean = false,
+    val links: List<String> = emptyList(),  // news の行と同じ順の記事のリンク（サーバーが返すとき）
+)
 
 /** 取れたら新しい中身。取れなければ（Tailscale が切れているなど）前の中身を残し、古いと印を付ける。 */
 fun next(prev: Shown?, fetched: Shown?): Shown =
@@ -15,3 +18,7 @@ fun header(s: Shown): String =
 fun newsLines(s: Shown?, error: String?): List<String> =
     s?.news?.lines()?.filter { it.isNotBlank() }?.takeIf { it.isNotEmpty() }
         ?: listOf(error?.let { "取得できず（$it）" } ?: "読み込み中…")
+
+/** i 行目の見出しの記事のリンク。無いか http(s) でなければ null（そのときは端末を開く）。 */
+fun newsLink(s: Shown?, i: Int): String? =
+    s?.links?.getOrNull(i)?.takeIf { it.startsWith("https://") || it.startsWith("http://") }

@@ -32,4 +32,13 @@ class ShownTest {
         assertEquals(listOf("取得できず（時間切れ）"), newsLines(null, error = "時間切れ"))
         assertEquals(listOf("読み込み中…"), newsLines(good.copy(news = ""), error = null))
     }
+
+    @Test fun 見出しを押したら同じ順のリンクを開く() {
+        val s = good.copy(news = "・a\n・b\n・c", links = listOf("https://x/a", "javascript:alert(1)", "http://x/c"))
+        assertEquals("https://x/a", newsLink(s, 0))
+        assertEquals(null, newsLink(s, 1))  // http(s) 以外は開かない
+        assertEquals("http://x/c", newsLink(s, 2))
+        assertEquals(null, newsLink(s, 3))
+        assertEquals(null, newsLink(null, 0))
+    }
 }
