@@ -15,10 +15,11 @@ object Refresher {
         var error: String? = null
         val fetched = try { fetch(connectTimeoutMs, readTimeoutMs) } catch (e: Exception) {
             Log.w("mkt", "取れない", e)
-            error = e.javaClass.simpleName + (e.message?.let { ": $it" } ?: "")
+            error = reason(e)
             null
         }
-        val shown = next(Store.load(c), fetched)
+        val at = java.text.SimpleDateFormat("HH:mm", java.util.Locale.JAPAN).format(java.util.Date())
+        val shown = next(Store.load(c), fetched, why = error?.let { "$at $it" } ?: "")
         Store.save(c, shown)
         MktWidget.draw(c, shown, error)
     }

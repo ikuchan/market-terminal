@@ -82,12 +82,14 @@ object Store {
         val p = c.getSharedPreferences(NAME, Context.MODE_PRIVATE)
         val indices = p.getString("indices", null) ?: return null
         val links = p.getString("links", "")!!.lines().filter { it.isNotEmpty() }
-        return Shown(indices, p.getString("news", "")!!, p.getString("updated", "")!!, p.getBoolean("stale", false), links)
+        return Shown(indices, p.getString("news", "")!!, p.getString("updated", "")!!, p.getBoolean("stale", false), links,
+            p.getString("why", "")!!)
     }
     fun save(c: Context, s: Shown) {
         c.getSharedPreferences(NAME, Context.MODE_PRIVATE).edit()
             .putString("indices", s.indices).putString("news", s.news).putString("updated", s.updated)
-            .putBoolean("stale", s.stale).putString("links", s.links.joinToString("\n")).apply()
+            .putBoolean("stale", s.stale).putString("links", s.links.joinToString("\n"))
+            .putString("why", s.why).apply()
     }
 }
 

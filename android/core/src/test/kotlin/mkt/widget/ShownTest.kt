@@ -41,4 +41,18 @@ class ShownTest {
         assertEquals(null, newsLink(s, 3))
         assertEquals(null, newsLink(null, 0))
     }
+
+    @Test fun 取れなかった理由を覚えて上の行の二行目に出す() {
+        val s = next(prev = good, fetched = null, why = "14:46 名前を引けない")
+        assertEquals("MKT  12/12 12:42  つながらず\n14:46 名前を引けない", header(s))
+        assertEquals("", next(prev = s, fetched = good).why)  // 取れたら消す
+    }
+
+    @Test fun 例外を短い日本語の理由にする() {
+        assertEquals("名前を引けない", reason(java.net.UnknownHostException("h")))
+        assertEquals("時間切れ", reason(java.net.SocketTimeoutException("t")))
+        assertEquals("つなげない", reason(java.net.ConnectException("c")))
+        assertEquals("HTTP 502", reason(IllegalStateException("HTTP 502")))
+        assertEquals("IOException: x", reason(java.io.IOException("x")))
+    }
 }
