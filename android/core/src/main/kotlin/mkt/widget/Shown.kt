@@ -33,3 +33,10 @@ fun newsLines(s: Shown?, error: String?): List<String> =
 /** i 行目の見出しの記事のリンク。無いか http(s) でなければ null（そのときは端末を開く）。 */
 fun newsLink(s: Shown?, i: Int): String? =
     s?.links?.getOrNull(i)?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+
+/** 名前が引けないとき（スマホがウィジェットからだけ Tailscale の名前を引けないことがある）に、住所で直接つなぐ先。住所が無ければ null。 */
+fun viaAddress(url: String, ip: String): String? {
+    if (ip.isEmpty()) return null
+    val u = java.net.URI(url)
+    return java.net.URI(u.scheme, null, ip, u.port, u.path, u.query, null).toString()
+}

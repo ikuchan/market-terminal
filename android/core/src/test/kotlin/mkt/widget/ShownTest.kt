@@ -55,4 +55,10 @@ class ShownTest {
         assertEquals("HTTP 502", reason(IllegalStateException("HTTP 502")))
         assertEquals("IOException: x", reason(java.io.IOException("x")))
     }
+
+    @Test fun 名前が引けないときは住所で直接つなぐ先を作る() {
+        assertEquals("https://100.1.2.3/api/widget", viaAddress("https://box.example.net/api/widget", "100.1.2.3"))
+        assertEquals("https://100.1.2.3:8443/api/widget", viaAddress("https://box.example.net:8443/api/widget", "100.1.2.3"))
+        assertEquals(null, viaAddress("https://box.example.net/api/widget", ""))  // 住所を置いていなければ回り道しない
+    }
 }

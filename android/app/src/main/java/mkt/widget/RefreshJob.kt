@@ -7,6 +7,13 @@ import android.content.Context
 import android.util.Log
 import org.json.JSONObject
 import java.net.HttpURLConnection
+import java.net.InetSocketAddress
+import java.net.Socket
+import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SNIHostName
+import javax.net.ssl.SSLPeerUnverifiedException
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.SSLSocketFactory
 import java.net.URL
 
 /** /api/widget を取りに行き、覚えておいて、ウィジェットを描き直す。待つので、呼ぶのは別のスレッドから。 */
@@ -25,16 +32,52 @@ object Refresher {
     }
 
     private fun fetch(connectTimeoutMs: Int, readTimeoutMs: Int): Shown {
-        val c = URL(BuildConfig.TERMINAL_URL.trimEnd('/') + "/api/widget").openConnection() as HttpURLConnection
+        val url = BuildConfig.TERMINAL_URL.trimEnd('/') + "/api/widget"
+        val body = try {
+            get(URL(url), connectTimeoutMs, readTimeoutMs)
+        } catch (e: java.net.UnknownHostException) {
+            // ウィジェットからだけ Tailscale の名前が引けないことがある（2026-12-15 実機）。住所で直接つなぎ、名前は添える
+            viaAddress(url, BuildConfig.TERMINAL_IP) ?: throw e
+            Log.w("mkt", "名前を引けないので住所で", e)
+            getByAddress(URL(url), BuildConfig.TERMINAL_IP, connectTimeoutMs, readTimeoutMs)
+        }
+        val j = JSONObject(body)
+        val links = j.optJSONArray("links")?.let { a -> List(a.length()) { a.optString(it) } } ?: emptyList()
+        return Shown(j.getString("indices"), j.getString("news"), j.getString("updated"), links = links)
+    }
+
+    private fun get(u: URL, connectTimeoutMs: Int, readTimeoutMs: Int): String {
+        val c = u.openConnection() as HttpURLConnection
         c.connectTimeout = connectTimeoutMs
         c.readTimeout = readTimeoutMs
         try {
             check(c.responseCode == 200) { "HTTP ${c.responseCode}" }
-            val j = JSONObject(c.inputStream.bufferedReader().readText())
-            val links = j.optJSONArray("links")?.let { a -> List(a.length()) { a.optString(it) } } ?: emptyList()
-            return Shown(j.getString("indices"), j.getString("news"), j.getString("updated"), links = links)
+            return c.inputStream.bufferedReader().readText()
         } finally {
             c.disconnect()
+        }
+    }
+
+    /**
+     * 住所（ip）でつなぎ、名前を添えて（SNI と Host）、証明書もその名前で確かめる。HttpURLConnection は住所の URL だと
+     * 名前を添えられないので、TLS の通信を直に組む。HTTP/1.0 で頼むので、返事はそのまま本文が来て、切れたら終わり。
+     */
+    private fun getByAddress(u: URL, ip: String, connectTimeoutMs: Int, readTimeoutMs: Int): String {
+        val port = if (u.port > 0) u.port else 443
+        val raw = Socket().apply { connect(InetSocketAddress(ip, port), connectTimeoutMs); soTimeout = readTimeoutMs }
+        val s = (SSLSocketFactory.getDefault() as SSLSocketFactory).createSocket(raw, u.host, port, true) as SSLSocket
+        s.use {
+            s.sslParameters = s.sslParameters.apply { serverNames = listOf(SNIHostName(u.host)) }
+            s.startHandshake()
+            if (!HttpsURLConnection.getDefaultHostnameVerifier().verify(u.host, s.session)) {
+                throw SSLPeerUnverifiedException("証明書が ${u.host} のものでない")
+            }
+            s.outputStream.write("GET ${u.file} HTTP/1.0\r\nHost: ${u.host}\r\nConnection: close\r\n\r\n".toByteArray())
+            s.outputStream.flush()
+            val text = s.inputStream.readBytes().toString(Charsets.UTF_8)
+            val status = text.substringBefore("\r\n")
+            check(status.split(" ").getOrNull(1) == "200") { "HTTP ${status.split(" ").getOrNull(1)}" }
+            return text.substringAfter("\r\n\r\n")
         }
     }
 }
