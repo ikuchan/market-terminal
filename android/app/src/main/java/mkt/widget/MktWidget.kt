@@ -20,11 +20,6 @@ class MktWidget : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             ACTION_REFRESH -> refreshNow(context)
-            // 入れ直し・再起動のあとは、前の中身で描き直してから取りに行く（描かないと、押しても何も付いていない最初の見た目のまま）
-            Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_BOOT_COMPLETED -> {
-                draw(context, Store.load(context))
-                refreshNow(context)
-            }
             else -> super.onReceive(context, intent)
         }
     }

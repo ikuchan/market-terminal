@@ -20,7 +20,8 @@ class OpenTerminal : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // アプリを開いたら、ウィジェットも描き直して取りに行く（最初の見た目のまま止まっていても、押せば直るように）
+        // アプリを開いたら、ウィジェットも描き直して取りに行く（入れ直しのあと、Android がウィジェットを最初の見た目のまま
+        // 呼ばないことがある。押せばアプリが開くので、それで直る。起動時に動く仕組みは Play プロテクトに有害と判定されたので使わない）
         sendBroadcast(Intent(this, MktWidget::class.java).setAction(MktWidget.ACTION_REFRESH))
         // ウィジェットの見出しから：記事をブラウザで開いて、ここは閉じる
         val article = intent.getStringExtra(EXTRA_URL)
