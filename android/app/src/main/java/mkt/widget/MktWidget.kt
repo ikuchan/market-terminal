@@ -10,7 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
 
-/** ホーム画面のウィジェット。取りに行くのは RefreshJob（ここでは待たない）。 */
+/** ホーム画面のウィジェット。押したらその場で取りに行き、取れなければ RefreshJob に回す。 */
 class MktWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         draw(context, Store.load(context))
@@ -36,8 +36,10 @@ class MktWidget : AppWidgetProvider() {
         val pending = goAsync()
         Thread {
             try {
-                Refresher.run(context, connectTimeoutMs = 4_000, readTimeoutMs = 5_000)
-                if (Store.load(context)?.stale != false) RefreshJob.schedule(context)
+                // 受け取りの持ち時間は約 10 秒。名前を引く処理で止まっても 8 秒で必ず終える（止まると次に押した分が待たされる）
+                if (!Refresher.run(context, connectTimeoutMs = 4_000, readTimeoutMs = 5_000, deadlineMs = 8_000)) {
+                    RefreshJob.schedule(context)
+                }
             } finally {
                 pending.finish()
             }
@@ -47,6 +49,10 @@ class MktWidget : AppWidgetProvider() {
     companion object {
         const val ACTION_REFRESH = "mkt.widget.REFRESH"
         const val REFRESH_LABEL = "↻ 更新"
+
+        /** 押した分は、前面扱いで Android に早く回してもらう（公式の文書にある印）。 */
+        fun refreshIntent(c: Context): Intent =
+            Intent(c, MktWidget::class.java).setAction(ACTION_REFRESH).addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
 
         fun draw(context: Context, s: Shown?, error: String? = null) {
             val v = RemoteViews(context.packageName, R.layout.widget)
@@ -64,7 +70,7 @@ class MktWidget : AppWidgetProvider() {
                 lines.addItem(i.toLong(), line)
             }
             v.setRemoteAdapter(R.id.news, lines.build())
-            val refresh = Intent(context, MktWidget::class.java).setAction(ACTION_REFRESH)
+            val refresh = refreshIntent(context)
             v.setOnClickPendingIntent(R.id.refresh,
                 PendingIntent.getBroadcast(context, 0, refresh, PendingIntent.FLAG_IMMUTABLE))
             val open = Intent(context, OpenTerminal::class.java)  // 端末をアプリの中で開く

@@ -8,21 +8,27 @@ import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.view.WindowInsets
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.view.Gravity
 import android.widget.FrameLayout
+import android.widget.TextView
 
 /** 端末（market-terminal の画面）をアプリの中で開く。ニュースの記事など、外のページはブラウザで開く。 */
 class OpenTerminal : Activity() {
     private lateinit var web: WebView
+    private lateinit var note: TextView  // 読み込めないときに黒い画面の代わりに出す
+    private var failed = false
+    private var tries = 0
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // アプリを開いたら、ウィジェットも描き直して取りに行く（入れ直しのあと、Android がウィジェットを最初の見た目のまま
         // 呼ばないことがある。押せばアプリが開くので、それで直る。起動時に動く仕組みは Play プロテクトに有害と判定されたので使わない）
-        sendBroadcast(Intent(this, MktWidget::class.java).setAction(MktWidget.ACTION_REFRESH))
+        sendBroadcast(MktWidget.refreshIntent(this))
         // ウィジェットの見出しから：記事をブラウザで開いて、ここは閉じる
         val article = intent.getStringExtra(EXTRA_URL)
         if (savedInstanceState == null && article != null && (article.startsWith("https://") || article.startsWith("http://"))) {
@@ -41,12 +47,47 @@ class OpenTerminal : Activity() {
                     startActivity(Intent(Intent.ACTION_VIEW, req.url))
                     return true
                 }
+
+                override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                    failed = false
+                }
+
+                // 読み込めなければ（朝に Tailscale が切れていて黒い画面になった 2026-12-19）、Tailscale に頼んで読み込み直す
+                override fun onReceivedError(view: WebView, req: WebResourceRequest, err: WebResourceError) {
+                    if (!req.isForMainFrame) return
+                    failed = true
+                    note.visibility = View.VISIBLE
+                    if (tries >= RETRIES) {
+                        note.text = "つながりません（${err.description}）\nTailscale のアプリを開いて、つながっているか見てください"
+                        return
+                    }
+                    tries++
+                    note.text = "Tailscale につないでいます…（$tries/$RETRIES）"
+                    Tailscale.connect(this@OpenTerminal)
+                    val again = req.url.toString()
+                    view.postDelayed({ view.loadUrl(again) }, RETRY_WAIT_MS)
+                }
+
+                override fun onPageFinished(view: WebView, url: String) {
+                    if (failed) return
+                    note.visibility = View.GONE
+                    tries = 0
+                }
             }
         }
         // 画面の上下（時計の帯・操作の帯・キーボード）に重ならないように。WebView は自分の余白を無視するので、外の枠に余白を付ける
         val frame = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
             addView(web)
+            note = TextView(this@OpenTerminal).apply {
+                setBackgroundColor(Color.BLACK)
+                setTextColor(Color.rgb(0xFF, 0xB0, 0x00))
+                textSize = 16f
+                gravity = Gravity.CENTER
+                setPadding(48, 48, 48, 48)
+                visibility = View.GONE
+            }
+            addView(note)
             setOnApplyWindowInsetsListener { v: View, insets: WindowInsets ->
                 val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime())
                 v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
@@ -70,5 +111,7 @@ class OpenTerminal : Activity() {
 
     companion object {
         const val EXTRA_URL = "mkt.widget.URL"
+        const val RETRIES = 3
+        const val RETRY_WAIT_MS = 5_000L
     }
 }

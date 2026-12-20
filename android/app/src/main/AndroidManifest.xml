@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 取れないときに Tailscale に「つないで」と頼むため（Android 11 からは相手を書かないと届かない） -->
+    <queries>
+        <package android:name="com.tailscale.ipn" />
+    </queries>
     <application android:label="MKT" android:icon="@drawable/icon" android:allowBackup="false">
         <activity android:name=".OpenTerminal" android:exported="true" android:theme="@android:style/Theme.Material.NoActionBar"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden">

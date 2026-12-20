@@ -40,3 +40,13 @@ fun viaAddress(url: String, ip: String): String? {
     val u = java.net.URI(url)
     return java.net.URI(u.scheme, null, ip, u.port, u.path, u.query, null).toString()
 }
+
+/**
+ * block を別のスレッドで動かし、ms までに終わらなければ時間切れにする。名前を引く処理には待つ上限が無く、ウィジェットの
+ * 受け取りがそこで止まると、あとから押した分まで Android に待たされる（2026-12-19 実機）。止まったスレッドは放っておく。
+ */
+fun <T> within(ms: Long, block: () -> T): T {
+    val box = java.util.concurrent.atomic.AtomicReference<Result<T>?>(null)
+    Thread { box.set(runCatching(block)) }.apply { isDaemon = true; start() }.join(ms)
+    return (box.get() ?: throw java.net.SocketTimeoutException("$ms ms で打ち切り")).getOrThrow()
+}

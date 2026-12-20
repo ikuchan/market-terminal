@@ -18,17 +18,20 @@ import java.net.URL
 
 /** /api/widget を取りに行き、覚えておいて、ウィジェットを描き直す。待つので、呼ぶのは別のスレッドから。 */
 object Refresher {
-    fun run(c: Context, connectTimeoutMs: Int, readTimeoutMs: Int) {
+    /** 取れたら true。名前を引く処理も含めて、deadlineMs で必ず打ち切る。取れなければ Tailscale に「つないで」と頼む。 */
+    fun run(c: Context, connectTimeoutMs: Int, readTimeoutMs: Int, deadlineMs: Long): Boolean {
         var error: String? = null
-        val fetched = try { fetch(connectTimeoutMs, readTimeoutMs) } catch (e: Exception) {
+        val fetched = try { within(deadlineMs) { fetch(connectTimeoutMs, readTimeoutMs) } } catch (e: Exception) {
             Log.w("mkt", "取れない", e)
             error = reason(e)
             null
         }
+        if (fetched == null) Tailscale.connect(c)
         val at = java.text.SimpleDateFormat("HH:mm", java.util.Locale.JAPAN).format(java.util.Date())
         val shown = next(Store.load(c), fetched, why = error?.let { "$at $it" } ?: "")
         Store.save(c, shown)
         MktWidget.draw(c, shown, error)
+        return fetched != null
     }
 
     private fun fetch(connectTimeoutMs: Int, readTimeoutMs: Int): Shown {
@@ -86,7 +89,11 @@ object Refresher {
 class RefreshJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         Thread {
-            Refresher.run(this, CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS)
+            // 取れなければ、Tailscale に頼んだので、つながるのを少し待ってもう一度だけ
+            if (!Refresher.run(this, CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS, DEADLINE_MS)) {
+                Thread.sleep(TAILSCALE_WAIT_MS)
+                Refresher.run(this, CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS, DEADLINE_MS)
+            }
             jobFinished(params, false)
         }.start()
         return true
@@ -97,8 +104,11 @@ class RefreshJob : JobService() {
     companion object {
         // 急ぎの仕事は少なくとも 1 分動けるので、その中に収める。サーバーは裏で中身を作っておくのでふだんは 1 秒以内。
         // 久しぶりに Tailscale がつながるときや、サーバーを立て直した直後のために長めに待つ（2026-12-14 本人の希望）
+        // 2 回試すので 1 回 25 秒まで（返事は 45 秒から 20 秒に。サーバーは中身を作り置きしてふだん 0.1 秒以内）
         const val CONNECT_TIMEOUT_MS = 10_000
-        const val READ_TIMEOUT_MS = 45_000
+        const val READ_TIMEOUT_MS = 20_000
+        const val DEADLINE_MS = 25_000L
+        const val TAILSCALE_WAIT_MS = 5_000L
         /** 急ぎの仕事で頼み、断られたらふつうの仕事で（Android の都合のよいときに回る）。 */
         fun schedule(c: Context) {
             val r = try { scheduler(c).schedule(jobInfo(c, expedited = true)) } catch (e: Exception) {

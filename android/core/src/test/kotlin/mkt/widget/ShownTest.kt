@@ -2,6 +2,7 @@ package mkt.widget
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class ShownTest {
     private val good = Shown(indices = "S&P 500  7,066.17  +0.28%", news = "・見出し", updated = "12/12 12:42")
@@ -60,5 +61,21 @@ class ShownTest {
         assertEquals("https://100.1.2.3/api/widget", viaAddress("https://box.example.net/api/widget", "100.1.2.3"))
         assertEquals("https://100.1.2.3:8443/api/widget", viaAddress("https://box.example.net:8443/api/widget", "100.1.2.3"))
         assertEquals(null, viaAddress("https://box.example.net/api/widget", ""))  // 住所を置いていなければ回り道しない
+    }
+
+    @Test
+    fun 時間内に終われば結果を返し_終わらなければ時間切れにする() {
+        assertEquals("ok", within(1_000) { "ok" })
+        val start = System.currentTimeMillis()
+        val e = runCatching { within(200) { Thread.sleep(5_000); "遅い" } }.exceptionOrNull()
+        assertTrue(e is java.net.SocketTimeoutException)
+        assertTrue(System.currentTimeMillis() - start < 2_000)  // 名前を引く処理などで止まっても待ち続けない
+        assertEquals("時間切れ", reason(e!!))
+    }
+
+    @Test
+    fun 中で起きた失敗はそのまま返す() {
+        val e = runCatching { within(1_000) { throw java.net.UnknownHostException("x") } }.exceptionOrNull()
+        assertTrue(e is java.net.UnknownHostException)
     }
 }
