@@ -50,3 +50,11 @@ fun <T> within(ms: Long, block: () -> T): T {
     Thread { box.set(runCatching(block)) }.apply { isDaemon = true; start() }.join(ms)
     return (box.get() ?: throw java.net.SocketTimeoutException("$ms ms で打ち切り")).getOrThrow()
 }
+
+/**
+ * つながらずのときは、ボタンを「再接続」にする。押すと見えない小さな画面を開いて Tailscale に頼む。裏から頼んでも
+ * Android に止められてつながらず、画面を開いたときに頼むとつながった（2026-12-20 実機。本人の承認）。
+ */
+fun reconnects(s: Shown?) = s?.stale == true
+
+fun refreshLabel(s: Shown?) = if (reconnects(s)) "↻ 再接続" else "↻ 更新"

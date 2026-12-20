@@ -78,4 +78,13 @@ class ShownTest {
         val e = runCatching { within(1_000) { throw java.net.UnknownHostException("x") } }.exceptionOrNull()
         assertTrue(e is java.net.UnknownHostException)
     }
+
+    @Test
+    fun つながらずのときだけボタンを再接続にする() {
+        assertEquals(false, reconnects(null))  // まだ一度も取っていないときは、ふつうに取りに行く
+        assertEquals(false, reconnects(Shown("a", "b", "c")))
+        assertEquals(true, reconnects(Shown("a", "b", "c", stale = true)))
+        assertEquals("↻ 更新", refreshLabel(Shown("a", "b", "c")))
+        assertEquals("↻ 再接続", refreshLabel(Shown("a", "b", "c", stale = true)))
+    }
 }

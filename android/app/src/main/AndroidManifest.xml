@@ -13,6 +13,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- ウィジェットの「↻ 再接続」から開く見えない画面。最近使ったアプリに出さず、端末の画面とは別の流れで開く -->
+        <activity android:name=".Reconnect" android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true" android:noHistory="true" android:taskAffinity="" />
         <receiver android:name=".MktWidget" android:exported="false">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

@@ -48,7 +48,6 @@ class MktWidget : AppWidgetProvider() {
 
     companion object {
         const val ACTION_REFRESH = "mkt.widget.REFRESH"
-        const val REFRESH_LABEL = "↻ 更新"
 
         /** 押した分は、前面扱いで Android に早く回してもらう（公式の文書にある印）。 */
         fun refreshIntent(c: Context): Intent =
@@ -57,7 +56,7 @@ class MktWidget : AppWidgetProvider() {
         fun draw(context: Context, s: Shown?, error: String? = null) {
             val v = RemoteViews(context.packageName, R.layout.widget)
             v.setTextViewText(R.id.header, if (s == null) "MKT" else header(s))
-            v.setTextViewText(R.id.refresh, REFRESH_LABEL)
+            v.setTextViewText(R.id.refresh, refreshLabel(s))
             v.setTextViewText(R.id.indices, s?.indices ?: "")
             val lines = RemoteViews.RemoteCollectionItems.Builder()
             newsLines(s, error).forEachIndexed { i, text ->
@@ -70,9 +69,10 @@ class MktWidget : AppWidgetProvider() {
                 lines.addItem(i.toLong(), line)
             }
             v.setRemoteAdapter(R.id.news, lines.build())
-            val refresh = refreshIntent(context)
             v.setOnClickPendingIntent(R.id.refresh,
-                PendingIntent.getBroadcast(context, 0, refresh, PendingIntent.FLAG_IMMUTABLE))
+                if (reconnects(s)) PendingIntent.getActivity(context, 3, Intent(context, Reconnect::class.java),
+                    PendingIntent.FLAG_IMMUTABLE)
+                else PendingIntent.getBroadcast(context, 0, refreshIntent(context), PendingIntent.FLAG_IMMUTABLE))
             val open = Intent(context, OpenTerminal::class.java)  // 端末をアプリの中で開く
             v.setOnClickPendingIntent(R.id.root,
                 PendingIntent.getActivity(context, 1, open, PendingIntent.FLAG_IMMUTABLE))
