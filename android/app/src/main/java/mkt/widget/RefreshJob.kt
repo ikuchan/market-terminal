@@ -109,6 +109,15 @@ class RefreshJob : JobService() {
         const val READ_TIMEOUT_MS = 20_000
         const val DEADLINE_MS = 25_000L
         const val TAILSCALE_WAIT_MS = 5_000L
+        /** 30 分ごとの仕事を、まだ無ければ入れる（入れ直すと次の回が先に延びるので、あるときは触らない）。 */
+        fun schedulePeriodic(c: Context) {
+            try {
+                if (scheduler(c).getPendingJob(PERIODIC_JOB) == null) scheduler(c).schedule(periodicJobInfo(c))
+            } catch (e: Exception) {
+                Log.w("mkt", "30 分ごとの仕事を入れられない", e)
+            }
+        }
+
         /** 急ぎの仕事で頼み、断られたらふつうの仕事で（Android の都合のよいときに回る）。 */
         fun schedule(c: Context) {
             val r = try { scheduler(c).schedule(jobInfo(c, expedited = true)) } catch (e: Exception) {

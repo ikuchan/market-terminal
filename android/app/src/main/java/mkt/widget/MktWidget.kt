@@ -17,6 +17,10 @@ class MktWidget : AppWidgetProvider() {
         refreshNow(context)
     }
 
+    override fun onDisabled(context: Context) {  // 最後のウィジェットを消したら、30 分ごとの仕事もやめる
+        scheduler(context).cancel(PERIODIC_JOB)
+    }
+
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             ACTION_REFRESH -> refreshNow(context)
@@ -33,6 +37,7 @@ class MktWidget : AppWidgetProvider() {
         val busy = RemoteViews(context.packageName, R.layout.widget).apply { setTextViewText(R.id.refresh, "更新中…") }
         val manager = AppWidgetManager.getInstance(context)
         manager.partiallyUpdateAppWidget(manager.getAppWidgetIds(ComponentName(context, MktWidget::class.java)), busy)
+        RefreshJob.schedulePeriodic(context)  // 予約が無ければ入れる（再起動で消えるので、押したとき・開いたときに入れ直す）
         val pending = goAsync()
         Thread {
             try {
@@ -103,6 +108,17 @@ object Store {
 }
 
 internal fun scheduler(c: Context) = c.getSystemService(JobScheduler::class.java)
+
+internal const val PERIODIC_JOB = 2
+
+/**
+ * 30 分ごとに取りに行く仕事（2026-12-21）。ウィジェットの updatePeriodMillis だけでは、Android が 10 時間呼ばないことがあった
+ * （サーバーの記録）。公式は仕事の予約を勧める。再起動のあとも残す設定（setPersisted）は起動時に動く許可が要り、それは
+ * Play プロテクトに有害と判定されたので使わない。
+ */
+internal fun periodicJobInfo(c: Context): JobInfo =
+    JobInfo.Builder(PERIODIC_JOB, ComponentName(c, RefreshJob::class.java))
+        .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPeriodic(30 * 60 * 1000L).build()
 
 // expedited は急ぎの仕事：Android が待たせずに回し、少なくとも 1 分は動ける。ただし電池の設定などで断られることがある
 internal fun jobInfo(c: Context, expedited: Boolean): JobInfo =
