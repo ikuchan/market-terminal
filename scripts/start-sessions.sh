@@ -19,6 +19,8 @@
 #   sol が無いと sol2 に当たる（2026-09-09 実測）。**必ず `=` を付けて完全一致にする。**
 # ⚠ ただし send-keys の宛先は**パネル**なので `=名前:`（コロン付き）。
 #   `=名前` だけだと can't find pane で落ちる（同日実測）。
+# ★ 2026-12-21：目標の段の CLAUDE.md（claude-common/goals/…）を --add-dir と環境変数で読ませる（本人「Bで」）。
+#   外の @import は承認の画面が要るため使わない。
 set -uo pipefail
 
 CLAUDE="${CLAUDE_BIN:-$HOME/.local/bin/claude}"
@@ -72,7 +74,7 @@ while IFS= read -r entry; do
     fi
 
     tmux new -d -s "$name" -c "$dir" || { log "fail $name: tmux が作れない"; continue; }
-    tmux send-keys -t "=$name:" "$CLAUDE --remote-control ${label} --name ${label} $mode" Enter
+    tmux send-keys -t "=$name:" "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1 $CLAUDE --remote-control ${label} --name ${label} $mode --add-dir $HOME/Desktop/claude-common/goals/earn" Enter
     log "start $name（$how／$dir）"
 done <<< "$SLOTS"
 
