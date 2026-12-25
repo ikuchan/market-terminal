@@ -1,7 +1,7 @@
 """Android のウィジェットを PC の仮想スマホで端から端まで動かし、画面の文字で合否を決める。だめなら終了コード 1。
 
 使い方: python .claude/skills/verify/emu.py <作業用の空のフォルダ> [--keep]
-  --keep  終わっても仮想スマホとサーバーを止めない（手で触りたいとき）
+  --keep  終わっても仮想スマホとサーバーを止めない（手で触りたいとき。次の回は残した仮想スマホを使う）
 要るもの: gradle が PATH に、ANDROID_HOME に emulator と system-images;android-36;default;x86_64、/dev/kvm を使えること。
 画面の写しと記録は <フォルダ> に残る（市場のデータが写るので、リポジトリに入れない）。
 """
@@ -82,7 +82,7 @@ def top_activity() -> str:
 
 class Run:
     def __init__(self, work: Path):
-        self.work, self.shots, self.emu = work, 0, None
+        self.work, self.shots, self.emu, self.booted = work, 0, None, False
 
     def shot(self, name: str) -> None:
         self.shots += 1
@@ -107,10 +107,12 @@ class Run:
 
     # --- 仮想スマホ
     def boot(self) -> None:
+        if f"emulator-{PORT}\tdevice" in subprocess.run([ADB[0], "devices"], capture_output=True, text=True, check=False).stdout:
+            adb("uninstall", "mkt.widget")  # --keep で残したものを使う。前のアプリとウィジェットは消してから
+            adb("logcat", "-b", "all", "-c")
+            return
         if not os.access("/dev/kvm", os.R_OK | os.W_OK):
-            raise AssertionError("/dev/kvm を使えない。sudo usermod -aG kvm $USER のあと、ログインし直す（tmux も立て直す）")
-        if f"emulator-{PORT}" in subprocess.run([ADB[0], "devices"], capture_output=True, text=True, check=False).stdout:
-            raise SystemExit(f"emulator-{PORT} がもう動いている。止めてからやり直す")
+            raise AssertionError("/dev/kvm を使えない。sudo usermod -aG kvm $USER のあと、ログインし直す（PC の再起動が確実）")
         avds = subprocess.run([SDK / "emulator/emulator", "-list-avds"], capture_output=True, text=True, check=False).stdout.split()
         if AVD not in avds:
             subprocess.run([SDK / "cmdline-tools/latest/bin/avdmanager", "create", "avd", "-n", AVD, "-k", IMAGE,
@@ -161,8 +163,13 @@ def place(r: Run) -> None:
             else:
                 tap(n)
         return None
-    tap(wait("ADD ボタンが出ない", add))
-    time.sleep(2)
+    def added():
+        # 表示が動いている途中の位置を押すと外れるので、置けたかを Android に聞きながら
+        if n := add():
+            tap(n)
+            time.sleep(2)
+        return "provider=ProviderId" in shell("dumpsys appwidget | grep 'provider=.*mkt.widget'")
+    wait("ADD を押しても置けない", added, 40)
     shell("input keyevent HOME")
     wait("置いたのに時刻と「↻ 更新」が出ない", lambda: widget_is("↻ 更新", r"^MKT  \d\d/\d\d \d\d:\d\d$"))
     rows = text("indices").split("\n")
@@ -269,6 +276,7 @@ def main() -> int:
         build = subprocess.Popen(["gradle", "--offline", "-q", ":app:assembleEmu"], cwd=REPO / "android")
         r.server_up()
         r.boot()
+        r.booted = True
         if build.wait(300) != 0:
             raise AssertionError("ビルドが通らない")
         for step in STEPS:
@@ -282,7 +290,7 @@ def main() -> int:
         ok = True
     except (AssertionError, subprocess.SubprocessError, TypeError) as e:
         print(f"  不合格：{e}", flush=True)
-        if r.emu and r.emu.poll() is None:
+        if r.booted:
             r.shot("不合格")
             (work / "logcat.txt").write_text(adb("logcat", "-d"))
     finally:

@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 通信を条件にした仕事（RefreshJob）の予約に要る。無いと断られて例外になる。使う人への確認は出ない -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- 取れないときに Tailscale に「つないで」と頼むため（Android 11 からは相手を書かないと届かない） -->
     <queries>
         <package android:name="com.tailscale.ipn" />
