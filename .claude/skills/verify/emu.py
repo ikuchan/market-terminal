@@ -46,10 +46,10 @@ def nodes() -> list[dict]:
     return [n.attrib for n in ET.fromstring(out[out.index("<?xml"): end + 12]).iter("node")]
 
 
-def find(**want: str) -> dict | None:
-    """属性が正規表現に当たる最初のもの（例 text="ADD", rid="…:id/refresh"）。"""
+def find(ns: list[dict] | None = None, **want: str) -> dict | None:
+    """属性が正規表現に当たる最初のもの（例 text="ADD", rid="…:id/refresh"）。画面を読むのに約 2 秒かかるので、続けて探すときは ns を渡す。"""
     keys = {"rid": "resource-id", "desc": "content-desc", "cls": "class"}
-    for n in nodes():
+    for n in nodes() if ns is None else ns:
         if all(re.search(v, n.get(keys.get(k, k), "")) for k, v in want.items()):
             return n
     return None
@@ -170,20 +170,22 @@ def place(r: Run) -> None:
     def placed():
         # いま出ている画面から次の一手を決める。起動したては一覧がひとりでに閉じることがあり、そのときは長押しからやり直しになる
         # Android の「置いた」という記録は置く動きの途中で出て、そこでホームを押すと取り消されるので、画面に見えたことで決める
-        ns = [n["resource-id"] for n in nodes()]
-        if any(x.endswith("launcher3:id/workspace") for x in ns) and ID + "refresh" in ns:
+        ns = nodes()
+        if find(ns, rid="launcher3:id/workspace$") and find(ns, rid=f"^{ID}refresh$"):
             return True
-        if n := find(rid="widget_add_button", desc="MKT"):
+        if n := find(ns, rid="widget_add_button", desc="MKT"):
             tap(n)
             time.sleep(2)  # 表示が動いている途中の位置を押すと外れる。外れたら次の回で押し直す
-        elif n := find(cls="WidgetCell$", desc="^MKT widget"):
+        elif n := find(ns, cls="WidgetCell$", desc="^MKT widget"):
             if int(re.findall(r"\d+", n["bounds"])[1]) > 1500:  # 画面の下にはみ出しているので上へ送る
                 shell("input swipe 672 2400 672 1400 500")
             else:
                 tap(n)
-        elif n := find(text="^MKT$", rid="app_title") or find(text="^Widgets$", cls="TextView$", rid="bubble_text"):
+            time.sleep(1.5)
+        elif n := find(ns, text="^MKT$", rid="app_title") or find(ns, text="^Widgets$", cls="TextView$", rid="bubble_text"):
             tap(n)
-        elif find(rid="workspace"):
+            time.sleep(1.5)  # 「MKT」は押すたびに開閉するので、開く動きの途中でまた押さない
+        elif find(ns, rid="workspace"):
             if "provider=ProviderId" in shell("dumpsys appwidget | grep 'provider=.*mkt.widget'"):
                 time.sleep(1)  # 置いている途中
             else:
