@@ -108,5 +108,41 @@ def test_widget_keeps_last_good_values_on_failure(monkeypatch):
     monkeypatch.setattr(widget, "daily", boom)
     monkeypatch.setattr(widget, "top", boom)
     d = widget.widget()
-    assert d["indices"] == good["indices"] and "取得できず" not in d["indices"]
+    assert d["indices"].replace(" *", "  ") == good["indices"] and "取得できず" not in d["indices"]  # * は前の値の印
     assert d["news"] == "・T" and d["links"] == ["https://x"]
+
+
+def test_old_values_are_marked_and_do_not_get_a_new_time(monkeypatch):
+    """取れずに前の値を出す行には * を付ける。どの数字も取れなければ、時刻も前のまま（古い数字を新しく見せない）。"""
+    clock = ["12/12 10:00"]
+    down: set[str] = set()
+
+    def fake_daily(sym):
+        if sym in down:
+            raise NoData("取れない")
+        return _closes(FULL)
+
+    monkeypatch.setattr(widget, "_last_good", {})
+    monkeypatch.setattr(widget, "_now", lambda: clock[0])
+    monkeypatch.setattr(widget, "daily", fake_daily)
+    monkeypatch.setattr(widget, "local", list)
+    monkeypatch.setattr(widget, "top", lambda: {"items": []})
+    good = widget.widget()
+    assert good["updated"] == "12/12 10:00" and "*" not in good["indices"]
+
+    down.add("JPY=X")
+    clock[0] = "12/12 10:10"
+    d = widget.widget()
+    old, new = good["indices"].split("\n"), d["indices"].split("\n")
+    assert new[5] == "ドル円 *" + old[5][len("ドル円  "):]  # 桁はずれない
+    assert [x for i, x in enumerate(new) if i != 5] == [x for i, x in enumerate(old) if i != 5]
+    assert d["updated"] == "12/12 10:10"  # ほかは新しい
+
+    down.update(s for _, s in widget.WIDGET_ROWS)
+    clock[0] = "12/12 10:20"
+    d = widget.widget()
+    assert d["updated"] == "12/12 10:10" and d["indices"].count("*") == len(widget.WIDGET_ROWS)
+
+    down.clear()
+    clock[0] = "12/12 10:30"
+    assert widget.widget() == {**good, "updated": "12/12 10:30"}  # 戻れば印も消える

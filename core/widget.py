@@ -58,23 +58,29 @@ def _change(last: float, ref: float | None, yields: bool) -> str:
     return f"{(last / ref - 1) * 100:+.1f}%"
 
 
-# 前に取れた行と見出し（記号 → 行、"news" → (見出し, リンク)）。ネットが一時的に切れても全部「取得できず」にしない
+# 前に取れた行と見出し（記号 → 行、"news" → (見出し, リンク)、"updated" → 数字が最後に取れた時刻）。ネットが一時的に切れても全部「取得できず」にしない
 _last_good: dict = {}
 
 
-def _line(name: str, sym: str) -> str:
+def _now() -> str:
+    return datetime.now().strftime("%m/%d %H:%M")
+
+
+def _line(name: str, sym: str) -> tuple[str, bool]:
+    """1 行と、いま取れたか。取れずに前の値を出す行は、名前のうしろの空きに * を付ける。"""
     head = name + " " * (NAME_WIDTH - _width(name)) + "  "
     try:
         close = daily(sym)["close"].dropna()
     except NoData:
         logger.warning("ウィジェットの %s が取れない。前に取れた値があれば出す", sym)
-        return _last_good.get(sym, head + "取得できず")
+        old = _last_good.get(sym)
+        return (head[:-1] + "*" + old[len(head):] if old else head + "取得できず"), False
     last = float(close.iloc[-1])
     yields = sym in YIELDS
     value = f"{last:.3f}%" if yields else f"{last:,.2f}"
     changes = "".join(_rjust(_change(last, _ref(close, off), yields), CHANGE_WIDTH) for _, off in PERIODS)
     _last_good[sym] = line = head + _rjust(value, VALUE_WIDTH) + changes
-    return line
+    return line, True
 
 
 def _header() -> str:
@@ -93,8 +99,10 @@ def _pick_local(pool: list[dict]) -> list[dict]:
 
 def widget() -> dict:
     with ThreadPoolExecutor(max_workers=WORKERS) as ex:
-        lines = list(ex.map(lambda r: _line(*r), WIDGET_ROWS))
-    indices = "\n".join([_header(), *lines])
+        rows = list(ex.map(lambda r: _line(*r), WIDGET_ROWS))
+    indices = "\n".join([_header(), *(line for line, _ in rows)])
+    if any(fresh for _, fresh in rows):  # 一つも取れなければ、時刻は前のまま（古い数字を新しく見せない）
+        _last_good["updated"] = _now()
     try:
         pool = local()
     except Exception:
@@ -112,7 +120,7 @@ def widget() -> dict:
     except NoData:
         logger.warning("ウィジェットのニュースが取れない。前に取れた見出しがあれば出す")
         news, links = _last_good.get("news", ("ニュースを取得できず", []))
-    return {"indices": indices, "news": news, "links": links, "updated": datetime.now().strftime("%m/%d %H:%M")}
+    return {"indices": indices, "news": news, "links": links, "updated": _last_good.get("updated") or _now()}
 
 
 _prepared: tuple[float, dict] | None = None  # （作った時刻、中身）
