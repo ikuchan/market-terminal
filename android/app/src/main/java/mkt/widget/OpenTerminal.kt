@@ -61,15 +61,12 @@ class OpenTerminal : Activity() {
                     if (!req.isForMainFrame) return
                     failed = true
                     note.visibility = View.VISIBLE
-                    if (tries >= RETRIES) {
-                        note.text = "つながりません（${err.description}）\nTailscale のアプリを開いて、つながっているか見てください"
-                        return
-                    }
                     tries++
-                    note.text = "Tailscale につないでいます…（$tries/$RETRIES）"
-                    Tailscale.connect(this@OpenTerminal)
-                    val again = req.url.toString()
-                    view.postDelayed({ view.loadUrl(again) }, RETRY_WAIT_MS)
+                    note.text = if (tries <= RETRIES) "Tailscale につないでいます…（$tries/$RETRIES）"
+                        else "つながりません（${err.description}）\nTailscale のアプリを開いて、つながっているか見てください\n（つながれば、このまま画面が出ます）"
+                    if (tries <= RETRIES) Tailscale.connect(this@OpenTerminal)
+                    // 画面を見ている間は試し続ける。隠れている間は休み、戻ったら onResume が試す
+                    view.postDelayed({ if (failed && Updater.screen === this@OpenTerminal) view.loadUrl(home.toString()) }, RETRY_WAIT_MS)
                 }
 
                 override fun onPageFinished(view: WebView, url: String) {
@@ -127,6 +124,7 @@ class OpenTerminal : Activity() {
         super.onResume()
         if (!::bar.isInitialized) return  // 記事を開くだけのとき
         Updater.screen = this
+        if (failed) web.loadUrl(BuildConfig.TERMINAL_URL)
         if (packageManager.canRequestPackageInstalls()) {
             showBar("")
             Updater.check(this)

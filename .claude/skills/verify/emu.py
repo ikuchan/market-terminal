@@ -163,7 +163,8 @@ class Run:
 
 def place(r: Run) -> None:
     """アプリを入れ、ホーム画面の長押し → Widgets → MKT → ADD で置く。置くと、数字とニュースが出る。"""
-    assert "Success" in adb("install", "-r", str(APK), timeout=120), "APK が入らない"
+    # 「ファイル」アプリから入れた形にする（自動更新の 1 回目に確認が出るかに関わる）
+    assert "Success" in adb("install", "-r", "-i", "com.android.documentsui", str(APK), timeout=120), "APK が入らない"
     shell("input keyevent HOME")
 
     def placed():
@@ -308,7 +309,7 @@ def open_app() -> None:
 
 
 def update(r: Run) -> None:
-    """自動更新：許可が無ければお願いを出す。中身が合わなければ入れない。1 回目は確認の画面を経て、2 回目は確認なしで入れ替わる。"""
+    """自動更新：許可が無ければお願いを出す。中身が合わなければ入れない。1 回目は（確認が出れば押して）、2 回目は確認なしで入れ替わる。"""
     before, new = version(), UPDATES
     publish(r, new[0], sha="0" * 64)
     open_app()
@@ -322,8 +323,14 @@ def update(r: Run) -> None:
     assert version() == before, "中身の合わないものが入った"
     publish(r, new[0])
     open_app()
-    tap(wait("確認の画面が出ない", lambda: find(text="^(Update|UPDATE)$", cls="Button$")))
-    wait("1 回目が入れ替わらない", lambda: version() == str(new[0]))
+
+    def asked_or_done():
+        if n := find(text="^(Update|UPDATE)$", cls="Button$"):
+            print("  （1 回目に確認の画面が出た）", flush=True)
+            tap(n)
+            time.sleep(2)
+        return version() == str(new[0])
+    wait("1 回目が入れ替わらない", asked_or_done)
     home()
     wait("入れ替えたあと、ウィジェットに数字が無い", lambda: widget_is("↻ 更新", r"^MKT  \d\d/\d\d \d\d:\d\d$"), 20)
     publish(r, new[1])
