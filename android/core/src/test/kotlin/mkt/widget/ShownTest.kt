@@ -87,4 +87,18 @@ class ShownTest {
         assertEquals("↻ 更新", refreshLabel(Shown("a", "b", "c")))
         assertEquals("↻ 再接続", refreshLabel(Shown("a", "b", "c", stale = true)))
     }
+
+    @Test fun 新しい版だけを入れる() {
+        val sha = "a".repeat(64)
+        assertEquals(Release(19, "0.19", sha), newer("19 0.19 $sha\n", 18))
+        assertEquals(null, newer("18 0.18 $sha", 18))
+        assertEquals(null, newer("17 0.17 $sha", 18))
+    }
+
+    @Test fun 版の知らせが壊れていれば何もしない() {
+        assertEquals(null, newer("", 18))
+        assertEquals(null, newer("<html>つながりません</html>", 18))
+        assertEquals(null, newer("19 0.19 短い", 18))
+        assertEquals(null, newer("99999999999999999999 9 ${"a".repeat(64)}", 18))
+    }
 }

@@ -3,6 +3,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- 通信を条件にした仕事（RefreshJob）の予約に要る。無いと断られて例外になる。使う人への確認は出ない -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- 自分で新しい版に入れ替わる（Updater）。スマホで一度だけ、このアプリからのインストールを許可してもらう -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <!-- 取れないときに Tailscale に「つないで」と頼むため（Android 11 からは相手を書かないと届かない） -->
     <queries>
         <package android:name="com.tailscale.ipn" />
@@ -25,6 +28,7 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info" />
         </receiver>
+        <receiver android:name=".UpdateResult" android:exported="false" />
         <service android:name=".RefreshJob" android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
     </application>

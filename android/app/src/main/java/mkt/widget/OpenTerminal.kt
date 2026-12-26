@@ -6,6 +6,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.view.View
 import android.view.WindowInsets
 import android.webkit.WebResourceError
@@ -21,6 +22,7 @@ import android.widget.TextView
 class OpenTerminal : Activity() {
     private lateinit var web: WebView
     private lateinit var note: TextView  // 読み込めないときに黒い画面の代わりに出す
+    private lateinit var bar: TextView   // いちばん下の帯。自動更新の知らせと、許可のお願い
     private var failed = false
     private var tries = 0
 
@@ -75,6 +77,7 @@ class OpenTerminal : Activity() {
                     note.visibility = View.GONE
                     if (tries > 0) sendBroadcast(MktWidget.refreshIntent(this@OpenTerminal))  // つなぎ直せたので「つながらず」のウィジェットも
                     tries = 0
+                    Updater.check(this@OpenTerminal)
                 }
             }
         }
@@ -91,6 +94,15 @@ class OpenTerminal : Activity() {
                 visibility = View.GONE
             }
             addView(note)
+            bar = TextView(this@OpenTerminal).apply {
+                setBackgroundColor(Color.rgb(0x33, 0x24, 0x00))
+                setTextColor(Color.rgb(0xFF, 0xB0, 0x00))
+                textSize = 14f
+                gravity = Gravity.CENTER
+                setPadding(32, 40, 32, 40)
+                visibility = View.GONE
+            }
+            addView(bar, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
             setOnApplyWindowInsetsListener { v: View, insets: WindowInsets ->
                 val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime())
                 v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
@@ -104,6 +116,32 @@ class OpenTerminal : Activity() {
 
     /** 記事はブラウザの側の束で開く。この画面と同じ束に入ると、次に見出しや数字を押しても前の記事が前に出るだけになる。 */
     private fun browse(url: Uri) = startActivity(Intent(Intent.ACTION_VIEW, url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+
+    fun showBar(text: String) {
+        bar.text = text
+        bar.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
+        bar.setOnClickListener(null)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!::bar.isInitialized) return  // 記事を開くだけのとき
+        Updater.screen = this
+        if (packageManager.canRequestPackageInstalls()) {
+            showBar("")
+            Updater.check(this)
+        } else {
+            showBar("ここを押して「MKT」のインストールを許可すると、次からアプリが自分で新しくなります")
+            bar.setOnClickListener {
+                startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            }
+        }
+    }
+
+    override fun onPause() {
+        if (Updater.screen === this) Updater.screen = null
+        super.onPause()
+    }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)

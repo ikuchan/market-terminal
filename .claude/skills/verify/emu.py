@@ -7,13 +7,16 @@
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -161,11 +164,13 @@ class Run:
 def place(r: Run) -> None:
     """アプリを入れ、ホーム画面の長押し → Widgets → MKT → ADD で置く。置くと、数字とニュースが出る。"""
     assert "Success" in adb("install", "-r", str(APK), timeout=120), "APK が入らない"
-    home()
+    shell("input keyevent HOME")
 
     def placed():
         # いま出ている画面から次の一手を決める。起動したては一覧がひとりでに閉じることがあり、そのときは長押しからやり直しになる
-        if "provider=ProviderId" in shell("dumpsys appwidget | grep 'provider=.*mkt.widget'"):
+        # Android の「置いた」という記録は置く動きの途中で出て、そこでホームを押すと取り消されるので、画面に見えたことで決める
+        ns = [n["resource-id"] for n in nodes()]
+        if any(x.endswith("launcher3:id/workspace") for x in ns) and ID + "refresh" in ns:
             return True
         if n := find(rid="widget_add_button", desc="MKT"):
             tap(n)
@@ -178,10 +183,12 @@ def place(r: Run) -> None:
         elif n := find(text="^MKT$", rid="app_title") or find(text="^Widgets$", cls="TextView$", rid="bubble_text"):
             tap(n)
         elif find(rid="workspace"):
-            shell("input swipe 672 1500 672 1500 1000")
+            if "provider=ProviderId" in shell("dumpsys appwidget | grep 'provider=.*mkt.widget'"):
+                time.sleep(1)  # 置いている途中
+            else:
+                shell("input swipe 672 1500 672 1500 1000")
         return False
     wait("長押し → Widgets → MKT → ADD で置けない", placed, 90)
-    home()
     wait("置いたのに時刻と「↻ 更新」が出ない", lambda: widget_is("↻ 更新", r"^MKT  \d\d/\d\d \d\d:\d\d$"))
     rows = text("indices").split("\n")
     assert len(rows) == 8 and not any("取得できず" in x for x in rows), f"数字がそろっていない：{rows}"
@@ -283,7 +290,64 @@ def hang(r: Run) -> None:
         r.server_signal(signal.SIGCONT)
 
 
-STEPS = [place, refresh, periodic, article, terminal, cut, reconnect_while_cut, app_while_cut, reconnect, hang]
+def version() -> str:
+    return (re.search(r"versionCode=(\d+)", shell("dumpsys package mkt.widget")) or [""] * 2)[1]
+
+
+def publish(r: Run, code: int, sha: str = "") -> None:
+    """新しい版を置き場に出す。番号だけ違う同じ中身（build_apks が作ったもの）。"""
+    d, apk = r.work / "srv/app/data/app", r.work / f"{code}.apk"
+    d.mkdir(parents=True, exist_ok=True)
+    shutil.copy(apk, d / "mkt.apk")
+    (d / "version.txt").write_text(f"{code} 0.{code} {sha or hashlib.sha256(apk.read_bytes()).hexdigest()}\n")
+
+
+def open_app() -> None:
+    home()
+    shell("am start -n mkt.widget/.OpenTerminal")
+
+
+def update(r: Run) -> None:
+    """自動更新：許可が無ければお願いを出す。中身が合わなければ入れない。1 回目は確認の画面を経て、2 回目は確認なしで入れ替わる。"""
+    before, new = version(), UPDATES
+    publish(r, new[0], sha="0" * 64)
+    open_app()
+    wait("許可のお願いが出ない", lambda: find(text="インストールを許可すると"))
+    shell("appops set mkt.widget REQUEST_INSTALL_PACKAGES allow")
+    got = lambda: (r.work / "srv/server.log").read_text().count('"GET /app/mkt.apk')
+    n = got()
+    open_app()
+    wait("新しい版を取りに来ない", lambda: got() > n)
+    time.sleep(5)
+    assert version() == before, "中身の合わないものが入った"
+    publish(r, new[0])
+    open_app()
+    tap(wait("確認の画面が出ない", lambda: find(text="^(Update|UPDATE)$", cls="Button$")))
+    wait("1 回目が入れ替わらない", lambda: version() == str(new[0]))
+    home()
+    wait("入れ替えたあと、ウィジェットに数字が無い", lambda: widget_is("↻ 更新", r"^MKT  \d\d/\d\d \d\d:\d\d$"), 20)
+    publish(r, new[1])
+    open_app()
+
+    def silently():
+        assert not find(text="^(Update|UPDATE)$", cls="Button$"), "2 回目も確認の画面が出た"
+        return version() == str(new[1])
+    wait("2 回目が入れ替わらない", silently)
+    home()
+    wait("2 回目のあと、ウィジェットに数字が無い", lambda: widget_is("↻ 更新", r"^MKT  \d\d/\d\d \d\d:\d\d$"), 20)
+
+
+def build_apks(work: Path) -> None:
+    """新しい版の役の 2 つを先に作って取っておき、最後にいまの版を作る（出力先が同じなので順番に）。"""
+    for code in (*UPDATES, None):
+        subprocess.run(["gradle", "--offline", "-q", ":app:assembleEmu", *([f"-Pmkt.code={code}"] if code else [])],
+                       cwd=REPO / "android", check=True, timeout=300)
+        if code:
+            shutil.copy(APK, work / f"{code}.apk")
+
+
+UPDATES = (9001, 9002)
+STEPS = [place, refresh, periodic, article, terminal, cut, reconnect_while_cut, app_while_cut, reconnect, hang, update]
 
 
 def main() -> int:
@@ -293,12 +357,11 @@ def main() -> int:
     ok = False
     t0 = time.monotonic()
     try:
-        build = subprocess.Popen(["gradle", "--offline", "-q", ":app:assembleEmu"], cwd=REPO / "android")
+        build = ThreadPoolExecutor(1).submit(build_apks, work)
         r.server_up()
         r.boot()
         r.booted = True
-        if build.wait(300) != 0:
-            raise AssertionError("ビルドが通らない")
+        build.result()  # だめなら例外
         for step in STEPS:
             print(f"… {step.__doc__.splitlines()[0]}", flush=True)
             t = time.monotonic()

@@ -15,6 +15,8 @@ android {
     compileSdk = 36
     defaultConfig {
         applicationId = "mkt.widget"; minSdk = 31; targetSdk = 36; versionCode = 18; versionName = "0.18"
+        // 自動更新を試すとき（emu.py）だけ、中身が同じで番号の新しいものを作る
+        (findProperty("mkt.code") as String?)?.let { versionCode = it.toInt(); versionName = "0.$it" }
         buildConfigField("String", "TERMINAL_URL", "\"$terminalUrl\"")
         buildConfigField("String", "TERMINAL_IP", "\"$terminalIp\"")
     }

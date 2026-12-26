@@ -12,7 +12,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, Query
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from core.ask import ask
@@ -29,6 +29,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB_DIR = ROOT / "web"
+APP_DIR = ROOT / "data/app"  # スマホのアプリの新しい版の置き場。scripts/publish_app.sh が入れる（git に載せない）
 load_dotenv(ROOT / ".env")  # 秘密（ANTHROPIC_API_KEY・FRED_API_KEY）。無ければ何もしない
 
 HELP = "使えるコマンド: <銘柄> GP（チャート）、<銘柄> N（ニュース。銘柄を省くと主要な銘柄のまとめ）、<銘柄> BT [SMA 短 長]（バックテスト）、WEI（世界の主要指数）。ほかの文字は名前で検索（例 トヨタ、ソラナ、米国債、日本国債 10年）"
@@ -112,6 +113,15 @@ def widget_text():
         return latest()
     except NoData as e:
         return _error(404, str(e))
+
+
+@app.get("/app/{name}")
+def app_release(name: str):
+    """アプリの自動更新（android の Updater）が取りに来る、版の知らせと APK。"""
+    path = APP_DIR / name
+    if name not in ("version.txt", "mkt.apk") or not path.is_file():
+        return _error(404, "ありません")
+    return FileResponse(path, headers={"Cache-Control": "no-store"})
 
 
 app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
