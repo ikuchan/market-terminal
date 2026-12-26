@@ -18,9 +18,9 @@ from .wei import WORKERS
 
 logger = logging.getLogger(__name__)
 
-# （ウィジェットの名前、記号）。並べる順（2026-12-12 本人の指定）。JGB10 は Yahoo に無いので財務省から（core/jgb.py）
+# （ウィジェットの名前、記号）。並べる順（2026-12-12 本人の指定。USDJPY は全角だと桁がずれるので 2026-12-26 に「ドル円」から変えた）。JGB10 は Yahoo に無いので財務省から（core/jgb.py）
 WIDGET_ROWS = (("SP500", "^GSPC"), ("USGG10", "^TNX"), ("ANT", "ANT"), ("225", "^N225"),
-               ("ドル円", "JPY=X"), ("JPGG10", "JGB10"), ("SOLYEN", "SOL-JPY"))
+               ("USDJPY", "JPY=X"), ("JPGG10", "JGB10"), ("SOLYEN", "SOL-JPY"))
 YIELDS = {"^TNX", "JGB10"}  # 利回り。値は %、比べた値は bp（0.01%）の差で出す
 # 比べる相手（見出し、どれだけ前の終値か）。None は一つ前の足（前日比）。その日が休みなら、その前の営業日の終値。
 # 見出しは半角（スマホの等幅の字では、全角が半角 2 文字分にならず列がずれる）

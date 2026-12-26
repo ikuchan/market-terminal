@@ -42,7 +42,7 @@ def test_widget_lines(monkeypatch):
         "USGG10  " + "   5.000%" + " +5.0bp" + "  +50bp" + " +100bp" + " +250bp",  # 利回りは bp（0.01%）の差
         "ANT     " + "   100.00" + "  +1.0%" + "     --" * 3,  # まだ無い期間は --
         "225     取得できず",
-        "ドル円  " + "   100.00" + pct,
+        "USDJPY  " + "   100.00" + pct,
         "JPGG10  " + "   2.500%" + " +2.5bp" + "  +25bp" + "  +50bp" + " +125bp",
         "SOLYEN  " + "   100.00" + pct,
     ]
@@ -134,7 +134,7 @@ def test_old_values_are_marked_and_do_not_get_a_new_time(monkeypatch):
     clock[0] = "12/12 10:10"
     d = widget.widget()
     old, new = good["indices"].split("\n"), d["indices"].split("\n")
-    assert new[5] == "ドル円 *" + old[5][len("ドル円  "):]  # 桁はずれない
+    assert new[5] == "USDJPY *" + old[5][len("USDJPY  "):]  # 桁はずれない
     assert [x for i, x in enumerate(new) if i != 5] == [x for i, x in enumerate(old) if i != 5]
     assert d["updated"] == "12/12 10:10"  # ほかは新しい
 
