@@ -10,6 +10,7 @@ import android.view.View
 import android.view.WindowInsets
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.view.Gravity
@@ -41,6 +42,7 @@ class OpenTerminal : Activity() {
             setBackgroundColor(Color.BLACK)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            settings.cacheMode = WebSettings.LOAD_NO_CACHE  // 控えが出ると、つながらないのに読めたことになり、下のつなぎ直しが動かない
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
                     if (req.url.host == home.host) return false  // 端末の中はここで
@@ -71,6 +73,7 @@ class OpenTerminal : Activity() {
                 override fun onPageFinished(view: WebView, url: String) {
                     if (failed) return
                     note.visibility = View.GONE
+                    if (tries > 0) sendBroadcast(MktWidget.refreshIntent(this@OpenTerminal))  // つなぎ直せたので「つながらず」のウィジェットも
                     tries = 0
                 }
             }
