@@ -333,6 +333,7 @@ def update(r: Run) -> None:
     wait("1 回目が入れ替わらない", asked_or_done)
     home()
     wait("入れ替えたあと、ウィジェットに数字が無い", lambda: widget_is("↻ 更新", r"^MKT  \d\d/\d\d \d\d:\d\d$"), 20)
+    time.sleep(35)  # Android は、30 秒以内に続く入れ替えには確認を出す
     publish(r, new[1])
     open_app()
 
