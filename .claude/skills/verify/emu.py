@@ -14,9 +14,11 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -127,6 +129,7 @@ class Run:
     def boot(self) -> None:
         if f"emulator-{PORT}\tdevice" in subprocess.run([ADB[0], "devices"], capture_output=True, text=True, check=False).stdout:
             adb("uninstall", "mkt.widget")  # --keep で残したものを使う。前のアプリとウィジェットは消してから
+            shell("am force-stop com.android.launcher3")  # 消した版の置き場所を覚えていて「Can't load widget」になることがある
             adb("logcat", "-b", "all", "-c")
             return
         if not os.access("/dev/kvm", os.R_OK | os.W_OK):
@@ -272,6 +275,35 @@ def app_while_cut(r: Run) -> None:
     wait("アプリを開いたのにウィジェットが戻らない", lambda: widget_is("↻ 更新", r"\d\d:\d\d$"), 30)
 
 
+class BadGateway(BaseHTTPRequestHandler):
+    """サーバーを立て直している間の Tailscale の返事（中身の無い 502）。"""
+    def do_GET(self) -> None:
+        self.send_response(502)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def log_message(self, *a) -> None:
+        pass
+
+
+def app_while_502(r: Run) -> None:
+    """サーバーの代わりに中継が 502 を返している間にアプリを開くと、案内が出る。サーバーが戻ると、触らなくても端末が出る（2026-12-26 に実機で止まった）。"""
+    r.server_down()
+    stub = ThreadingHTTPServer(("127.0.0.1", 8100), BadGateway)
+    threading.Thread(target=stub.serve_forever, daemon=True).start()
+    try:
+        shell("am force-stop mkt.widget")
+        shell("am start -n mkt.widget/.OpenTerminal")
+        wait("案内が出ない", lambda: find(text="サーバーを待っています…（502）"), 15)
+        r.shot("502の案内")
+    finally:
+        stub.shutdown()
+        stub.server_close()
+        r.server_up()
+    wait("サーバーが戻っても端末が出ない", lambda: find(text="主要 ニュース|^GO$"), 40)
+    home()
+
+
 def reconnect(r: Run) -> None:
     """落ちて「↻ 再接続」になり、サーバーが戻ってから押すと、数字が戻る。"""
     r.server_down()
@@ -357,7 +389,7 @@ def build_apks(work: Path) -> None:
 
 
 UPDATES = (9001, 9002)
-STEPS = [place, refresh, periodic, article, terminal, cut, reconnect_while_cut, app_while_cut, reconnect, hang, update]
+STEPS = [place, refresh, periodic, article, terminal, cut, reconnect_while_cut, app_while_cut, app_while_502, reconnect, hang, update]
 
 
 def main() -> int:

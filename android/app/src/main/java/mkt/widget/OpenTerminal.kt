@@ -11,6 +11,7 @@ import android.view.View
 import android.view.WindowInsets
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -25,6 +26,7 @@ class OpenTerminal : Activity() {
     private lateinit var bar: TextView   // いちばん下の帯。自動更新の知らせと、許可のお願い
     private var failed = false
     private var tries = 0
+    private val retry = Runnable { if (failed && Updater.screen === this) load() }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -52,21 +54,18 @@ class OpenTerminal : Activity() {
                     return true
                 }
 
-                override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
-                    failed = false
-                }
-
                 // 読み込めなければ（朝に Tailscale が切れていて黒い画面になった 2026-12-19）、Tailscale に頼んで読み込み直す
                 override fun onReceivedError(view: WebView, req: WebResourceRequest, err: WebResourceError) {
-                    if (!req.isForMainFrame) return
-                    failed = true
-                    note.visibility = View.VISIBLE
-                    tries++
-                    note.text = if (tries <= RETRIES) "Tailscale につないでいます…（$tries/$RETRIES）"
-                        else "つながりません（${err.description}）\nTailscale のアプリを開いて、つながっているか見てください\n（つながれば、このまま画面が出ます）"
-                    if (tries <= RETRIES) Tailscale.connect(this@OpenTerminal)
-                    // 画面を見ている間は試し続ける。隠れている間は休み、戻ったら onResume が試す
-                    view.postDelayed({ if (failed && Updater.screen === this@OpenTerminal) view.loadUrl(home.toString()) }, RETRY_WAIT_MS)
+                    if (!req.isForMainFrame || failed) return
+                    if (tries < RETRIES) Tailscale.connect(this@OpenTerminal)
+                    retryLater(if (tries < RETRIES) "Tailscale につないでいます…（${tries + 1}/$RETRIES）"
+                        else "つながりません（${err.description}）\nTailscale のアプリを開いて、つながっているか見てください\n（つながれば、このまま画面が出ます）")
+                }
+
+                // PC には届くがサーバーが止まっている（立て直しの間、Tailscale が 502 を返す。2026-12-26 に絵だけの画面で止まった）
+                override fun onReceivedHttpError(view: WebView, req: WebResourceRequest, res: WebResourceResponse) {
+                    if (!req.isForMainFrame || failed || res.statusCode < 500) return
+                    retryLater("サーバーを待っています…（${res.statusCode}）\n（戻れば、このまま画面が出ます）")
                 }
 
                 override fun onPageFinished(view: WebView, url: String) {
@@ -108,7 +107,22 @@ class OpenTerminal : Activity() {
         }
         window.decorView.setBackgroundColor(Color.BLACK)
         setContentView(frame)
-        if (savedInstanceState == null) web.loadUrl(home.toString()) else web.restoreState(savedInstanceState)
+        if (savedInstanceState == null) load() else web.restoreState(savedInstanceState)
+    }
+
+    private fun load() {
+        web.removeCallbacks(retry)
+        failed = false
+        web.loadUrl(BuildConfig.TERMINAL_URL)
+    }
+
+    /** 案内を出し、画面を見ている間は試し続ける。隠れている間は休み、戻ったら onResume が試す。 */
+    private fun retryLater(text: String) {
+        failed = true
+        tries++
+        note.text = text
+        note.visibility = View.VISIBLE
+        web.postDelayed(retry, RETRY_WAIT_MS)
     }
 
     /** 記事はブラウザの側の束で開く。この画面と同じ束に入ると、次に見出しや数字を押しても前の記事が前に出るだけになる。 */
@@ -124,7 +138,7 @@ class OpenTerminal : Activity() {
         super.onResume()
         if (!::bar.isInitialized) return  // 記事を開くだけのとき
         Updater.screen = this
-        if (failed) web.loadUrl(BuildConfig.TERMINAL_URL)
+        if (failed) load()
         if (packageManager.canRequestPackageInstalls()) {
             showBar("")
             Updater.check(this)

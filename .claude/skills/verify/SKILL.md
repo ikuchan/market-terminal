@@ -12,7 +12,7 @@ description: 変えた所を実際に動かして壊しにいく。コードを�
   作業中のコードの写しを、本番（8000）とは別のポート・別のキャッシュ・キー無しで動かす。本番は止めない・立て直さない。
 - コードを直したら、片づけて新しいフォルダでやり直す（写しは古いまま）。
 - Android を変えたら `cd android && gradle --offline -q :core:test :app:assembleDebug` と、仮想スマホの通し：
-  `python .claude/skills/verify/emu.py <作業用の空のフォルダ> [--keep]`（11 段、約 6 分。だめなら終了コード 1）。
+  `python .claude/skills/verify/emu.py <作業用の空のフォルダ> [--keep]`（12 段、約 6 分。だめなら終了コード 1）。
   置く・押す・30 分ごとの仕事・見出し・端末の画面・サーバー停止・再接続・固まり・自動更新を、画面の文字で確かめる。写しは `<フォルダ>/*.png`。
   - `ANDROID_HOME` と `gradle` が要る。サーバーは自分で起こすので、8100 と 8101 は空けておく。
   - `/dev/kvm` を使えないと言われたら、本人に頼む（`sudo usermod -aG kvm $USER` のあと PC の再起動）。
