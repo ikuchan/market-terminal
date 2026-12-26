@@ -80,6 +80,21 @@ def top_activity() -> str:
     return "\n".join(ln for ln in shell("dumpsys activity activities").splitlines() if "ResumedActivity" in ln)
 
 
+def home() -> None:
+    """ウィジェットの見えるホーム画面へ（1 ページ目に入りきらず 2 ページ目に置かれるので、見えなければ次のページへ送る）。"""
+    def there():
+        if "launcher" not in top_activity():
+            shell("input keyevent HOME")
+            time.sleep(1)  # 開きかけの画面があとから前に出ることがあるので、少し置いてから見る
+            return False
+        if find(rid=f"^{ID}refresh$"):
+            return True
+        shell("input swipe 1200 1500 150 1500 200" if find(rid="workspace") else "input keyevent HOME")
+        time.sleep(1)
+        return False
+    wait("ウィジェットの見えるホーム画面に戻らない", there, 20)
+
+
 class Run:
     def __init__(self, work: Path):
         self.work, self.shots, self.emu, self.booted = work, 0, None, False
@@ -146,31 +161,27 @@ class Run:
 def place(r: Run) -> None:
     """アプリを入れ、ホーム画面の長押し → Widgets → MKT → ADD で置く。置くと、数字とニュースが出る。"""
     assert "Success" in adb("install", "-r", str(APK), timeout=120), "APK が入らない"
-    shell("input keyevent HOME")
+    home()
 
-    def menu():
-        shell("input swipe 672 1500 672 1500 1000")
-        return find(text="^Widgets$")
-    tap(wait("長押しのメニューに Widgets が出ない", menu))
-    tap(wait("部品の一覧に MKT が出ない", lambda: find(text="^MKT$", rid="app_title")))
-
-    def add():
+    def placed():
+        # いま出ている画面から次の一手を決める。起動したては一覧がひとりでに閉じることがあり、そのときは長押しからやり直しになる
+        if "provider=ProviderId" in shell("dumpsys appwidget | grep 'provider=.*mkt.widget'"):
+            return True
         if n := find(rid="widget_add_button", desc="MKT"):
-            return n
-        if n := find(cls="WidgetCell$", desc="^MKT widget"):
+            tap(n)
+            time.sleep(2)  # 表示が動いている途中の位置を押すと外れる。外れたら次の回で押し直す
+        elif n := find(cls="WidgetCell$", desc="^MKT widget"):
             if int(re.findall(r"\d+", n["bounds"])[1]) > 1500:  # 画面の下にはみ出しているので上へ送る
                 shell("input swipe 672 2400 672 1400 500")
             else:
                 tap(n)
-        return None
-    def added():
-        # 表示が動いている途中の位置を押すと外れるので、置けたかを Android に聞きながら
-        if n := add():
+        elif n := find(text="^MKT$", rid="app_title") or find(text="^Widgets$", cls="TextView$", rid="bubble_text"):
             tap(n)
-            time.sleep(2)
-        return "provider=ProviderId" in shell("dumpsys appwidget | grep 'provider=.*mkt.widget'")
-    wait("ADD を押しても置けない", added, 40)
-    shell("input keyevent HOME")
+        elif find(rid="workspace"):
+            shell("input swipe 672 1500 672 1500 1000")
+        return False
+    wait("長押し → Widgets → MKT → ADD で置けない", placed, 90)
+    home()
     wait("置いたのに時刻と「↻ 更新」が出ない", lambda: widget_is("↻ 更新", r"^MKT  \d\d/\d\d \d\d:\d\d$"))
     rows = text("indices").split("\n")
     assert len(rows) == 8 and not any("取得できず" in x for x in rows), f"数字がそろっていない：{rows}"
@@ -195,20 +206,29 @@ def periodic(r: Run) -> None:
     wait("仕事を動かしても取りに来ない", lambda: r.hits() > before, 20)
 
 
-def article(r: Run) -> None:
-    """見出しを押すと、その記事のアドレスを開こうとする。"""
+def open_headline(i: int) -> None:
     adb("logcat", "-c")
-    tap(wait("見出しが無い", lambda: find(rid=f"^{ID}line$")))
-    wait("記事を開こうとしない", lambda: re.search(r"START .*act=android\.intent\.action\.VIEW dat=https?:", adb("logcat", "-d")), 15)
-    shell("input keyevent HOME")
+    lines = wait("見出しが無い", lambda: [n for n in nodes() if n["resource-id"] == ID + "line"][i:])
+    tap(lines[0])
+    wait(f"{i + 1} 本目の記事を開こうとしない",
+         lambda: re.search(r"START .*act=android\.intent\.action\.VIEW dat=https?:", adb("logcat", "-d")), 10)
+    wait("記事の画面が前に出ない", lambda: not re.search("launcher|mkt.widget", top_activity()), 15)
+    home()
+
+
+def article(r: Run) -> None:
+    """見出しを続けて 2 本押すと、2 本ともそれぞれの記事を開く（前の記事が前に出るだけ、にならない）。"""
+    open_headline(0)
+    open_headline(1)
 
 
 def terminal(r: Run) -> None:
-    """数字を押すと、アプリの中に端末の画面が出る。"""
+    """数字を押すと、アプリの中に端末の画面が出る。端末を開いたあとでも、見出しを押せば記事が開く。"""
     tap(wait("数字が無い", lambda: find(rid=f"^{ID}indices$")))
-    wait("端末の画面が出ない", lambda: "OpenTerminal" in top_activity() and find(text="主要 ニュース|^GO$"), 40)
+    wait("端末の画面が出ない", lambda: "OpenTerminal" in top_activity() and find(text="主要 ニュース|^GO$"), 25)
     r.shot("端末の画面")
-    shell("input keyevent HOME")
+    home()
+    open_headline(0)
 
 
 def cut(r: Run) -> None:
@@ -238,7 +258,7 @@ def app_while_cut(r: Run) -> None:
     r.shot("つなぎ直しの案内")
     r.server_up()
     wait("サーバーが戻っても端末が出ない", lambda: find(text="主要 ニュース|^GO$"), 40)
-    shell("input keyevent HOME")
+    home()
     wait("アプリを開いたのにウィジェットが戻らない", lambda: widget_is("↻ 更新", r"\d\d:\d\d$"), 30)
 
 

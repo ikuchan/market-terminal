@@ -82,7 +82,8 @@ class MktWidget : AppWidgetProvider() {
             v.setOnClickPendingIntent(R.id.root,
                 PendingIntent.getActivity(context, 1, open, PendingIntent.FLAG_IMMUTABLE))
             v.setPendingIntentTemplate(R.id.news,  // 行の押下の元。行ごとの中身を足すので MUTABLE
-                PendingIntent.getActivity(context, 2, open, PendingIntent.FLAG_MUTABLE))
+                // 数字の押下と同じ名前だと、端末が開いたままのとき Android は端末を前に出すだけで、記事の番地を渡さない
+                PendingIntent.getActivity(context, 2, Intent(open).setAction(OpenTerminal.ACTION_ARTICLE), PendingIntent.FLAG_MUTABLE))
             val manager = AppWidgetManager.getInstance(context)
             manager.updateAppWidget(ComponentName(context, MktWidget::class.java), v)
         }

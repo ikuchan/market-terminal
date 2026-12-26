@@ -32,7 +32,7 @@ class OpenTerminal : Activity() {
         // ウィジェットの見出しから：記事をブラウザで開いて、ここは閉じる
         val article = intent.getStringExtra(EXTRA_URL)
         if (savedInstanceState == null && article != null && (article.startsWith("https://") || article.startsWith("http://"))) {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(article)))
+            browse(Uri.parse(article))
             finish()
             return
         }
@@ -44,7 +44,7 @@ class OpenTerminal : Activity() {
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
                     if (req.url.host == home.host) return false  // 端末の中はここで
-                    startActivity(Intent(Intent.ACTION_VIEW, req.url))
+                    browse(req.url)
                     return true
                 }
 
@@ -99,6 +99,9 @@ class OpenTerminal : Activity() {
         if (savedInstanceState == null) web.loadUrl(home.toString()) else web.restoreState(savedInstanceState)
     }
 
+    /** 記事はブラウザの側の束で開く。この画面と同じ束に入ると、次に見出しや数字を押しても前の記事が前に出るだけになる。 */
+    private fun browse(url: Uri) = startActivity(Intent(Intent.ACTION_VIEW, url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         web.saveState(outState)
@@ -110,6 +113,7 @@ class OpenTerminal : Activity() {
     }
 
     companion object {
+        const val ACTION_ARTICLE = "mkt.widget.ARTICLE"
         const val EXTRA_URL = "mkt.widget.URL"
         const val RETRIES = 3
         const val RETRY_WAIT_MS = 5_000L
